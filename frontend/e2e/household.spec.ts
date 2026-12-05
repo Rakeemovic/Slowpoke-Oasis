@@ -6,6 +6,7 @@ import {
   createHousehold,
   euros,
   ledgerCard,
+  openMoney,
   openLedger,
   register,
   transactionRow,
@@ -29,6 +30,7 @@ test("a transfer moves money into a household and deleting it undoes both sides"
   await expect(balance(page, "60,00")).toBeVisible();
 
   await page.goto("/");
+  await openMoney(page);
   await expect(balance(ledgerCard(page, "Personal"), "60,00")).toBeVisible();
   await expect(balance(ledgerCard(page, "Oasis"), "40,00")).toBeVisible();
 
@@ -44,6 +46,7 @@ test("a transfer moves money into a household and deleting it undoes both sides"
 
   // Rule X14: both bookings of the transfer are gone.
   await page.goto("/");
+  await openMoney(page);
   await expect(balance(ledgerCard(page, "Personal"), "100,00")).toBeVisible();
   await expect(balance(ledgerCard(page, "Oasis"), "0,00")).toBeVisible();
 });

@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { expectOverview, openLedger, register, uniqueUsername } from "./helpers";
+import { expectHome, expectMoney, openLedger, register, uniqueUsername } from "./helpers";
 
 test("the bottom bar leads to home, lists, search and me", async ({ page }) => {
   await register(page, uniqueUsername("shell"));
@@ -15,7 +15,7 @@ test("the bottom bar leads to home, lists, search and me", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
 
   await page.getByRole("tab", { name: "Home", exact: true }).click();
-  await expectOverview(page);
+  await expectHome(page);
 });
 
 test("the + opens the capture sheet, which closes again", async ({ page }) => {
@@ -27,7 +27,7 @@ test("the + opens the capture sheet, which closes again", async ({ page }) => {
 
   await sheet.getByRole("button", { name: "Close" }).click();
   await expect(sheet).toBeHidden();
-  await expectOverview(page);
+  await expectHome(page);
 });
 
 test("a ledger opens on top of the bar, and back leads home", async ({ page }) => {
@@ -36,6 +36,8 @@ test("a ledger opens on top of the bar, and back leads home", async ({ page }) =
   await expect(page.getByRole("tab", { name: "Me", exact: true })).toBeHidden();
 
   await page.goBack();
-  await expectOverview(page);
+  await expectMoney(page);
+  await page.goBack();
+  await expectHome(page);
   await expect(page.getByRole("tab", { name: "Me", exact: true })).toBeVisible();
 });

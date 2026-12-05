@@ -48,7 +48,7 @@ export default function MembersScreen() {
       await runAction(householdId, pending, me.user_id);
       if (pending.kind === "leave") {
         // The household is gone for this user, so its screens are too.
-        router.dismissTo("/");
+        router.dismissTo("/money");
         return;
       }
       setPending(undefined);

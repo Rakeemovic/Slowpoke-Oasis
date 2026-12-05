@@ -1,120 +1,82 @@
-import { Tabs } from "expo-router";
-import { Users, Wallet } from "lucide-react-native";
-import { useState } from "react";
-import { toast } from "sonner-native";
+import { router, Tabs } from "expo-router";
+import { Search, ShoppingBasket, Swords, TreePalm, Wallet } from "lucide-react-native";
+import { Pressable, View } from "react-native";
 
-import { households } from "@/api/endpoints";
-import { EmptyState } from "@/components/empty-state";
-import { ErrorMessage } from "@/components/error-message";
-import { FormField } from "@/components/form-field";
+import { auth, ledgers } from "@/api/endpoints";
 import { HeaderActions } from "@/components/header-actions";
-import { LedgerBalance } from "@/components/ledger-balance";
-import { ListRow, ListSection } from "@/components/list";
+import { ModuleTile } from "@/components/module-tile";
 import { Screen } from "@/components/screen";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+import { Icon } from "@/components/ui/icon";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Text } from "@/components/ui/text";
 import { useLoader } from "@/hooks/use-loader";
-import { errorMessage } from "@/lib/errors";
-import { hueFor, MAIN_HUE } from "@/lib/hues";
-import { loadMyLedgers, type LedgerSummary } from "@/lib/ledgers";
+import { today } from "@/lib/dates";
+import { useLexicon } from "@/lib/lexicon";
+import { formatCents } from "@/lib/money";
 
-/** Home: the ledgers for now; it becomes the hub with the module tiles (#108). */
+/**
+ * Home is a hub: a search field and one tile per module. The tiles are the
+ * way into each module, so the hub stays short and never turns into a feed.
+ */
 export default function HomeScreen() {
-  // loadMyLedgers is defined outside the component, so it is stable without useCallback.
-  const { data, error, loading, reload } = useLoader(loadMyLedgers);
-  const personal = data?.filter((l) => l.kind === "personal") ?? [];
-  const shared = data?.filter((l) => l.kind === "household") ?? [];
-
+  const { t } = useLexicon();
   return (
     <Screen>
       <Tabs.Screen options={{ headerRight: () => <HeaderActions /> }} />
-      {loading && !data && <Skeleton className="h-24 w-full rounded-2xl" />}
-      <ErrorMessage message={error} onRetry={reload} />
-      {personal.length > 0 && (
-        <ListSection title="Your money">
-          {personal.map((l) => (
-            <LedgerRow key={l.id} ledger={l} />
-          ))}
-        </ListSection>
-      )}
-      {data && (
-        <ListSection title="Households">
-          {shared.map((l) => (
-            <LedgerRow key={l.id} ledger={l} />
-          ))}
-        </ListSection>
-      )}
-      {data && shared.length === 0 && (
-        <EmptyState
-          icon={Users}
-          title="No household yet"
-          text="Share a ledger with the people you live with. Create one below."
-        />
-      )}
-      <CreateHousehold onCreated={reload} />
+      <SearchField />
+      <View className="gap-3">
+        <View className="flex-row gap-3">
+          <MoneyTile />
+          <ModuleTile
+            module="quests"
+            icon={Swords}
+            name={t("quests")}
+            detail="Coming soon"
+            href="/quests"
+          />
+        </View>
+        <View className="flex-row gap-3">
+          <ModuleTile module="shopping" icon={ShoppingBasket} name="Shopping" detail="Coming soon" href="/shopping" />
+          <ModuleTile module="oasis" icon={TreePalm} name={t("oasis")} detail="Coming soon" href="/oasis" />
+        </View>
+      </View>
     </Screen>
   );
 }
 
-/** A row that opens the tabs of a ledger and shows its balance. */
-function LedgerRow({ ledger }: { ledger: LedgerSummary }) {
-  const params = {
-    ledgerId: ledger.id,
-    name: ledger.name,
-    kind: ledger.kind,
-    // Route params are strings, so a missing household ID is left out entirely.
-    ...(ledger.householdId && { householdId: ledger.householdId }),
-  };
+/** Looks like a search field, but only leads to the Search tab, where the typing happens. */
+function SearchField() {
   return (
-    <ListRow
-      href={{ pathname: "/ledgers/[ledgerId]", params }}
-      icon={ledger.kind === "personal" ? Wallet : Users}
-      hue={ledger.kind === "personal" ? MAIN_HUE : hueFor(ledger.id)}
-      title={<Text className="font-heading text-base">{ledger.name}</Text>}
-      subtitle={ledger.description}
-      trailing={<LedgerBalance ledgerId={ledger.id} />}
-      className="min-h-20"
-    />
+    <Pressable
+      role="button"
+      aria-label="Search bookings"
+      onPress={() => router.navigate("/search")}
+      className="h-12 flex-row items-center gap-2.5 rounded-xl border border-border bg-card px-4 active:bg-accent web:hover:bg-accent/50">
+      <Icon as={Search} size={18} className="text-muted-foreground" />
+      <Text variant="muted">Search bookings…</Text>
+    </Pressable>
   );
 }
 
-function CreateHousehold({ onCreated }: { onCreated: () => void }) {
-  const [name, setName] = useState("");
-  const [error, setError] = useState<string>();
-  const [busy, setBusy] = useState(false);
+// Defined outside the component, so it is stable without useCallback.
+async function loadSafeToSpend() {
+  const me = await auth.me();
+  return me.personal_ledger_id ? ledgers.safeToSpend(me.personal_ledger_id, today()) : null;
+}
 
-  async function submit() {
-    setBusy(true);
-    setError(undefined);
-    try {
-      await households.create(name.trim());
-      toast.success(`Household “${name.trim()}” created`);
-      setName("");
-      onCreated();
-    } catch (e) {
-      setError(errorMessage(e));
-    } finally {
-      setBusy(false);
-    }
+/** The Money tile glances at what the personal ledger can spend today (rule L8). */
+function MoneyTile() {
+  const { data, loading } = useLoader(loadSafeToSpend);
+  let value;
+  let detail = "Your ledgers and households";
+  if (loading && data === undefined) {
+    value = <Skeleton className="h-7 w-20" />;
+  } else if (data && data.amount_cents < 0) {
+    value = "Over-planned";
+    detail = "Have a look at your budget";
+  } else if (data) {
+    value = formatCents(data.per_day_cents);
+    detail = "safe to spend today";
   }
-
-  return (
-    <Card>
-      <CardContent className="gap-3">
-        <FormField
-          label="New household"
-          value={name}
-          onChangeText={setName}
-          placeholder="e.g. Shared flat"
-          onSubmitEditing={submit}
-        />
-        <ErrorMessage message={error} />
-        <Button variant="secondary" onPress={submit} disabled={busy || !name.trim()}>
-          <Text>Create household</Text>
-        </Button>
-      </CardContent>
-    </Card>
-  );
+  return <ModuleTile module="money" icon={Wallet} name="Money" value={value} detail={detail} href="/money" />;
 }
