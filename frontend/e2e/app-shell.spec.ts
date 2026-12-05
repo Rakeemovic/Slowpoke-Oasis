@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { expectHome, ledgerSwitch, openLedger, register, uniqueUsername } from "./helpers";
+import { expectHome, ledgerSwitch, openCapture, openLedger, register, uniqueUsername } from "./helpers";
 
 test("the bottom bar leads to home, lists, search and me", async ({ page }) => {
   await register(page, uniqueUsername("shell"));
@@ -21,9 +21,7 @@ test("the bottom bar leads to home, lists, search and me", async ({ page }) => {
 test("the + opens the capture sheet, which closes again", async ({ page }) => {
   await register(page, uniqueUsername("shell"));
 
-  await page.getByRole("button", { name: "Add", exact: true }).click();
-  const sheet = page.getByRole("dialog", { name: "Add" });
-  await expect(sheet.getByText("Coming soon")).toBeVisible();
+  const sheet = await openCapture(page);
 
   await sheet.getByRole("button", { name: "Close" }).click();
   await expect(sheet).toBeHidden();

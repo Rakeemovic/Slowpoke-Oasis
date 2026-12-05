@@ -169,19 +169,36 @@ export interface Booking {
  * Fills the booking form. The caller says whether the category is new,
  * because checking for it on screen would race with the categories loading.
  */
-export async function fillBooking(page: Page, booking: Booking): Promise<void> {
-  await page.getByRole("button", { name: booking.kind, exact: true }).click();
-  await page.getByLabel("Amount (€)").fill(booking.amount);
-  const category = page.getByRole("button", { name: booking.category, exact: true });
+export async function fillBooking(scope: Page | Locator, booking: Booking): Promise<void> {
+  await scope.getByRole("button", { name: booking.kind, exact: true }).click();
+  await scope.getByLabel("Amount (€)").fill(booking.amount);
+  const category = scope.getByRole("button", { name: booking.category, exact: true });
   if (booking.newCategory) {
-    await page.getByRole("button", { name: "New category", exact: true }).click();
-    await page.getByLabel(`New ${booking.kind.toLowerCase()} category`).fill(booking.category);
-    await page.getByRole("button", { name: "Add", exact: true }).click();
+    await scope.getByRole("button", { name: "New category", exact: true }).click();
+    await scope.getByLabel(`New ${booking.kind.toLowerCase()} category`).fill(booking.category);
+    await scope.getByRole("button", { name: "Add", exact: true }).click();
     await expect(category).toBeVisible();
   } else {
     await category.click();
   }
-  await page.getByLabel("Note (optional)").fill(booking.note ?? "");
+  await scope.getByLabel("Note (optional)").fill(booking.note ?? "");
+}
+
+/**
+ * Opens the "+" sheet from the bottom bar and returns it. Inside a ledger it
+ * books into that ledger, elsewhere into the personal ledger.
+ */
+export async function openCapture(page: Page): Promise<Locator> {
+  await page.getByRole("button", { name: "Add", exact: true }).click();
+  const sheet = page.getByRole("dialog", { name: "Add transaction" });
+  await expect(sheet.getByLabel("Amount (€)")).toBeVisible();
+  return sheet;
+}
+
+/** Saves the booking in the "+" sheet; the sheet closes. */
+export async function saveCapture(sheet: Locator): Promise<void> {
+  await sheet.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(sheet).toBeHidden();
 }
 
 /** Books an income or expense from the ledger screen and returns to it. */

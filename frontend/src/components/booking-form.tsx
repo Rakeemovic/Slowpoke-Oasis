@@ -1,10 +1,10 @@
-import { Plus } from "lucide-react-native";
 import { useCallback, useState } from "react";
 import { ActivityIndicator, View } from "react-native";
 
 import { ledgers, pots } from "@/api/endpoints";
 import type { TransactionChange } from "@/api/types";
-import { ChoicePicker, NewChoiceChip } from "@/components/choice-picker";
+import { BookingTarget } from "@/components/booking-target";
+import { CategoryGrid } from "@/components/category-grid";
 import { ErrorMessage } from "@/components/error-message";
 import { PotPicker } from "@/components/pot-picker";
 import { AmountField, FormField } from "@/components/form-field";
@@ -19,6 +19,7 @@ import { today } from "@/lib/dates";
 import { errorMessage } from "@/lib/errors";
 import { hueFor } from "@/lib/hues";
 import { categoryIcon } from "@/lib/icons";
+import type { LedgerSummary } from "@/lib/ledgers";
 import { defaultPot } from "@/lib/pots";
 import { centsToAmountInput, parseAmountToCents } from "@/lib/money";
 
@@ -35,22 +36,29 @@ type Kind = TransactionChange["type"];
  *
  * expenseOnly hides the switch between expense and income, e.g. when booking
  * a recurring payment, which is always an expense (rule R6).
+ *
+ * With `ledgers` the ledger can be changed too (the "+" sheet): a line under
+ * the amount names ledger and pot and unfolds to change them. `ledgerId` is
+ * then only the ledger to start with; onSubmit gets the chosen one.
  */
 export function BookingForm({
-  ledgerId,
+  ledgerId: initialLedgerId,
   initial,
   canMarkSpontaneous = true,
   expenseOnly = false,
+  ledgers: ledgerChoices,
   onSubmit,
 }: {
   ledgerId: string;
   initial?: TransactionChange;
   canMarkSpontaneous?: boolean;
   expenseOnly?: boolean;
-  onSubmit: (values: TransactionChange) => Promise<void>;
+  ledgers?: LedgerSummary[];
+  onSubmit: (values: TransactionChange, ledgerId: string) => Promise<void>;
 }) {
-  const categories = useLoader(useCallback(() => ledgers.categories(ledgerId), [ledgerId]));
-  const potList = useLoader(useCallback(() => pots.list(ledgerId), [ledgerId]));
+  const [targetId, setTargetId] = useState(initialLedgerId);
+  const categories = useLoader(useCallback(() => ledgers.categories(targetId), [targetId]));
+  const potList = useLoader(useCallback(() => pots.list(targetId), [targetId]));
 
   const [kind, setKind] = useState<Kind>(initial?.type ?? "expense");
   const [categoryId, setCategoryId] = useState<string | undefined>(initial?.category_id);
@@ -76,6 +84,14 @@ export function BookingForm({
     setCategoryId(undefined);
   }
 
+  // Categories and pots belong to a ledger, so a new ledger starts them afresh.
+  function changeLedger(next: string) {
+    setTargetId(next);
+    setCategoryId(undefined);
+    setChosenPotId(undefined);
+    setAddingCategory(false);
+  }
+
   async function submit() {
     const cents = parseAmountToCents(amount);
     const potId = chosenPotId ?? defaultPot(potList.data ?? [])?.id;
@@ -98,7 +114,7 @@ export function BookingForm({
       if (canMarkSpontaneous) {
         values.is_spontaneous = kind === "expense" && spontaneous;
       }
-      await onSubmit(values);
+      await onSubmit(values, targetId);
     } catch (e) {
       setError(errorMessage(e));
       setBusy(false);
@@ -115,22 +131,36 @@ export function BookingForm({
       )}
 
       <AmountField label="Amount (€)" value={amount} onChangeText={setAmount} />
-      <FormField label="Date (YYYY-MM-DD)" value={bookedOn} onChangeText={setBookedOn} autoCapitalize="none" />
+      {ledgerChoices && (
+        <BookingTarget
+          ledgers={ledgerChoices}
+          ledgerId={targetId}
+          onLedgerChange={changeLedger}
+          pots={potList.data}
+          potId={chosenPotId}
+          onPotChange={setChosenPotId}
+          potsLoading={potList.loading}
+          potsError={potList.error}
+          onRetryPots={potList.reload}
+        />
+      )}
 
       <View className="gap-2">
         <Label>Category</Label>
         {categories.loading && !categories.data && <ActivityIndicator />}
         <ErrorMessage message={categories.error} onRetry={categories.reload} />
-        <ChoicePicker
-          choices={choices.map((c) => ({ id: c.id, label: c.name, icon: categoryIcon(c.name), hue: hueFor(c.id) }))}
-          selected={categoryId}
-          onSelect={setCategoryId}
-          emptyText="No categories of this type yet."
-          extra={!addingCategory && <NewChoiceChip label="New category" icon={Plus} onPress={() => setAddingCategory(true)} />}
-        />
+        {categories.data && (
+          <CategoryGrid
+            tiles={choices.map((c) => ({ id: c.id, label: c.name, icon: categoryIcon(c.name), hue: hueFor(c.id) }))}
+            selected={categoryId}
+            onSelect={setCategoryId}
+            onAdd={addingCategory ? undefined : () => setAddingCategory(true)}
+            emptyText="No categories of this type yet."
+          />
+        )}
         {addingCategory && (
           <AddCategory
-            ledgerId={ledgerId}
+            ledgerId={targetId}
             isIncome={kind === "income"}
             onAdded={(id) => {
               setCategoryId(id);
@@ -141,16 +171,19 @@ export function BookingForm({
         )}
       </View>
 
-      <PotPicker
-        label="Pot"
-        pots={potList.data}
-        selected={chosenPotId}
-        onSelect={setChosenPotId}
-        loading={potList.loading}
-        error={potList.error}
-        onRetry={potList.reload}
-      />
+      {!ledgerChoices && (
+        <PotPicker
+          label="Pot"
+          pots={potList.data}
+          selected={chosenPotId}
+          onSelect={setChosenPotId}
+          loading={potList.loading}
+          error={potList.error}
+          onRetry={potList.reload}
+        />
+      )}
 
+      <FormField label="Date (YYYY-MM-DD)" value={bookedOn} onChangeText={setBookedOn} autoCapitalize="none" />
       <FormField label="Note (optional)" value={note} onChangeText={setNote} />
       {canMarkSpontaneous && kind === "expense" && (
         <SwitchRow
