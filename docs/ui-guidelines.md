@@ -80,6 +80,15 @@ the hub stays short and is not a feed. A module that is not built yet opens a
 not open stay in the page as `inert`; their content hides itself through
 `Screen`, and their header is not shown (`showsHeader`).
 
+Search finds bookings in all ledgers (rule X23) and later quests and items.
+Its field gets the focus whenever the tab opens empty, so the field on Home
+leads straight to typing. It searches once typing pauses and only for
+queries the server accepts (2 characters, or an amount); otherwise, and
+before typing, an empty state says what can be found. Results are one list,
+newest first, each a `TransactionRow` led by its ledger and day
+("Flat · Today"), with "Load more" at the end; tapping one opens it like in
+its ledger's list.
+
 Inside a module, its parts are **pills** at the top (`ModulePills`, a
 `Segmented` in the module's colour), never a second tab bar: the bar at the
 bottom belongs to the whole app. A ledger has four: **Overview** (balance,

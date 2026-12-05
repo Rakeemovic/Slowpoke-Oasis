@@ -27,7 +27,7 @@ test("the hub leads to every module and to search", async ({ page }) => {
   }
 
   await page.getByRole("button", { name: "Search bookings" }).click();
-  await expect(page.getByText("Search is coming")).toBeVisible();
+  await expect(page.getByText("Search your bookings")).toBeVisible();
 });
 
 test("the tiles use plain words without game terms", async ({ page }) => {
