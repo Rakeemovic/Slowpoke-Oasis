@@ -60,7 +60,7 @@ Interface Guidelines, Material Design 3, Nielsen's usability heuristics and
 The signed-in app has one bottom bar: **Home · Lists · + · Search · Me**
 (`src/app/(tabs)/`). "+" is not a tab but a raised button that opens the
 capture sheet (`CaptureSheet`), the one place to add something new. "Me"
-holds the account settings and signing out. Screens of a module (a ledger,
+holds the account settings, creating a household and signing out. Screens of a module (a ledger,
 a form) open on top of the bar with a back button.
 
 Home is a hub: a search field that leads to Search, and one `ModuleTile` per
@@ -77,7 +77,13 @@ bottom belongs to the whole app. A ledger has four: **Overview** (balance,
 safe to spend, quick actions, due payments, bookings), **Budget**, **Pots**
 and **More** (transfer, move, reconcile, recurring payments, categories,
 members, deleted bookings). The pills drive a Tabs navigator, so each part
-keeps its place when switching. Forms and details open on top with a back
+keeps its place when switching.
+
+Money opens straight into a ledger: the one used last on this device, else
+the personal ledger. Above the pills, the ledger's name is a button
+(`LedgerSwitch`) that opens a sheet with all ledgers and their balances;
+picking one opens the same part of that ledger. A `BottomSheet` is the
+pattern for such short choices. Forms and details open on top with a back
 button.
 
 ## Wording

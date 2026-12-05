@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { expectHome, expectMoney, openLedger, register, uniqueUsername } from "./helpers";
+import { expectHome, ledgerSwitch, openLedger, register, uniqueUsername } from "./helpers";
 
 test("the bottom bar leads to home, lists, search and me", async ({ page }) => {
   await register(page, uniqueUsername("shell"));
@@ -35,8 +35,7 @@ test("a ledger opens on top of the bar, and back leads home", async ({ page }) =
   await openLedger(page, "Personal");
   await expect(page.getByRole("tab", { name: "Me", exact: true })).toBeHidden();
 
-  await page.goBack();
-  await expectMoney(page);
+  // Money replaced itself with the ledger, so one step back is home.
   await page.goBack();
   await expectHome(page);
   await expect(page.getByRole("tab", { name: "Me", exact: true })).toBeVisible();
@@ -52,6 +51,6 @@ test("a ledger switches its parts with pills at the top", async ({ page }) => {
   await pills.getByRole("tab", { name: "Pots", exact: true }).click();
   await expect(pills.getByRole("tab", { name: "Pots", exact: true })).toHaveAttribute("aria-selected", "true");
   await expect(pills.getByRole("tab", { name: "Overview", exact: true })).toHaveAttribute("aria-selected", "false");
-  // Switching keeps the ledger: its name stays in the header.
-  await expect(page.getByRole("heading", { name: "Personal", exact: true })).toBeVisible();
+  // Switching parts keeps the ledger.
+  await expect(ledgerSwitch(page, "Personal")).toBeVisible();
 });

@@ -1,14 +1,15 @@
 import { expect, test } from "@playwright/test";
 
-import { expectHome, ledgerCard, openMe, openMoney, PASSWORD, recoveryCode, register, signIn, signOut, uniqueUsername } from "./helpers";
+import { expectHome, ledgerSwitch, openLedgerSwitch, openMe, openMoney, PASSWORD, recoveryCode, register, signIn, signOut, uniqueUsername } from "./helpers";
 
 test("a new account starts with an empty personal ledger", async ({ page }) => {
   await register(page, uniqueUsername("acc"));
 
   // Rule L6: registration creates the personal ledger right away.
   await openMoney(page);
-  await expect(ledgerCard(page, "Personal")).toBeVisible();
-  await expect(page.getByText("No household yet", { exact: true })).toBeVisible();
+  await expect(ledgerSwitch(page, "Personal")).toBeVisible();
+  const sheet = await openLedgerSwitch(page);
+  await expect(sheet.getByText(/create a guild under Me/)).toBeVisible();
 });
 
 test("the session survives a reload and ends on sign out", async ({ page }) => {

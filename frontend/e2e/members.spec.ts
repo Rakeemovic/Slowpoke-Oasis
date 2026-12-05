@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { book, createHousehold, ledgerCard, openLedger, register, uniqueUsername, openSection, backToOverview } from "./helpers";
+import { book, createHousehold, ledgerChoice, ledgerSwitch, openLedger, openLedgerSwitch, register, uniqueUsername, openSection, backToOverview } from "./helpers";
 
 test("members share a household, hand over ownership and leave", async ({ page: ownerPage, browser }) => {
   // Two separate browser contexts: two users with their own sessions at once.
@@ -41,8 +41,8 @@ test("members share a household, hand over ownership and leave", async ({ page: 
   // Leaving returns to the overview, where the household is gone.
   await ownerPage.getByRole("button", { name: "Leave household" }).click();
   await ownerPage.getByRole("alertdialog").getByRole("button", { name: "Leave" }).click();
-  await expect(ownerPage.getByText("No household yet", { exact: true })).toBeVisible();
-  await expect(ledgerCard(ownerPage, "Oasis")).toHaveCount(0);
+  await expect(ledgerSwitch(ownerPage, "Personal")).toBeVisible();
+  await expect(ledgerChoice(await openLedgerSwitch(ownerPage), "Oasis")).toHaveCount(0);
 
   // The member is now the only one left, and the owner.
   await openSection(memberPage, "Members");
