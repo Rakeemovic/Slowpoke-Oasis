@@ -61,6 +61,8 @@ var statusByError = []struct {
 		ledger.ErrRecurringLinkRequired,
 		ledger.ErrNotAnOccurrence,
 		ledger.ErrInvalidCategoryScope,
+		ledger.ErrSearchTooShort,
+		ledger.ErrSearchTooLong,
 		ledger.ErrReservePotFixed,
 		ledger.ErrPotIsReserve,
 		ledger.ErrTopUpNeedsReserve,
