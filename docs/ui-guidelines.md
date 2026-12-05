@@ -61,7 +61,13 @@ The signed-in app has one bottom bar: **Home · Lists · + · Search · Me**
 (`src/app/(tabs)/`). "+" is not a tab but a raised button that opens the
 capture sheet (`CaptureSheet`), the one place to add something new. "Me"
 holds the account settings and signing out. Screens of a module (a ledger,
-a form) open on top of the bar with a back button. On the web, tabs that are
+a form) open on top of the bar with a back button.
+
+Home is a hub: a search field that leads to Search, and one `ModuleTile` per
+module (Money, Quests, Shopping, Oasis) in the module's colour. A tile may
+show one glance value (Money: what is safe to spend today) and never more;
+the hub stays short and is not a feed. A module that is not built yet opens a
+`ModulePlaceholder` that says what it will hold, so no tile leads nowhere. On the web, tabs that are
 not open stay in the page as `inert`; their content hides itself through
 `Screen`, and their header is not shown (`showsHeader`).
 
@@ -75,7 +81,7 @@ Forms and details open on top of the tabs with a back button.
 UI texts are written in English directly in the code. The one exception are
 the brand terms of the game world (Oasis, Guild, Quest, Coins, …): they live
 in `src/lib/lexicon.ts`, each with a game word and a plain neutral word, and
-screens read them through `useLexicon()`. Under Account, "Game terms" switches
+screens read them through `useLexicon()`. Under Me, "Game terms" switches
 between the two on this device; game terms are the default. Add a new brand
 term to the lexicon before a screen uses it, and never write one out in a
 screen.

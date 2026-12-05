@@ -60,7 +60,7 @@ export async function register(page: Page, username: string): Promise<string> {
   await page.getByRole("button", { name: "Create account" }).click();
   const code = await recoveryCode(page);
   await page.getByRole("button", { name: "I have saved it, continue" }).click();
-  await expectOverview(page);
+  await expectHome(page);
   return code;
 }
 
@@ -87,21 +87,46 @@ export async function signOut(page: Page): Promise<void> {
   await page.getByRole("button", { name: "Sign out" }).click();
 }
 
-export async function expectOverview(page: Page): Promise<void> {
+/** The tile on the home hub that opens a module, e.g. "Money" or "Quests". */
+export function moduleTile(page: Page, name: string): Locator {
+  return page.getByRole("link", { name: new RegExp(`^${escape(name)}`) });
+}
+
+/** Home is the hub with the module tiles. */
+export async function expectHome(page: Page): Promise<void> {
+  await expect(moduleTile(page, "Money")).toBeVisible();
+}
+
+/** Opens the Money module from the hub: the list of ledgers and households. */
+export async function openMoney(page: Page): Promise<void> {
+  await moduleTile(page, "Money").click();
+  await expectMoney(page);
+}
+
+export async function expectMoney(page: Page): Promise<void> {
   await expect(page.getByText("Households", { exact: true })).toBeVisible();
 }
 
-/** The card of a ledger on the overview screen. */
+/** Goes to the list of ledgers through the hub, unless it is open already. */
+async function showMoney(page: Page): Promise<void> {
+  if (!(await page.getByText("Households", { exact: true }).filter({ visible: true }).first().isVisible())) {
+    await openMoney(page);
+  }
+}
+
+/** The card of a ledger in the Money module. */
 export function ledgerCard(page: Page, name: string): Locator {
   return page.getByRole("link").filter({ hasText: name });
 }
 
 export async function openLedger(page: Page, name: string): Promise<void> {
+  await showMoney(page);
   await ledgerCard(page, name).click();
   await expect(page.getByText("Estimated account balance", { exact: true })).toBeVisible();
 }
 
 export async function createHousehold(page: Page, name: string): Promise<void> {
+  await showMoney(page);
   await page.getByLabel("New household").fill(name);
   await page.getByRole("button", { name: "Create household" }).click();
   await expect(ledgerCard(page, name)).toBeVisible();

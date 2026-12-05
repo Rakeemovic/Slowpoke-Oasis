@@ -1,11 +1,12 @@
 import { expect, test } from "@playwright/test";
 
-import { expectOverview, ledgerCard, openMe, PASSWORD, recoveryCode, register, signIn, signOut, uniqueUsername } from "./helpers";
+import { expectHome, ledgerCard, openMe, openMoney, PASSWORD, recoveryCode, register, signIn, signOut, uniqueUsername } from "./helpers";
 
 test("a new account starts with an empty personal ledger", async ({ page }) => {
   await register(page, uniqueUsername("acc"));
 
   // Rule L6: registration creates the personal ledger right away.
+  await openMoney(page);
   await expect(ledgerCard(page, "Personal")).toBeVisible();
   await expect(page.getByText("No household yet", { exact: true })).toBeVisible();
 });
@@ -15,7 +16,7 @@ test("the session survives a reload and ends on sign out", async ({ page }) => {
   await register(page, username);
 
   await page.reload();
-  await expectOverview(page);
+  await expectHome(page);
 
   await signOut(page);
   await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
@@ -25,7 +26,7 @@ test("the session survives a reload and ends on sign out", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
 
   await signIn(page, username);
-  await expectOverview(page);
+  await expectHome(page);
 });
 
 test("a wrong password shows an error and keeps the user signed out", async ({ page }) => {
@@ -58,11 +59,11 @@ test("a forgotten password can be reset with the recovery code", async ({ page }
   const newCode = await recoveryCode(page);
   expect(newCode).not.toBe(code);
   await page.getByRole("button", { name: "I have saved it, sign in" }).click();
-  await expectOverview(page);
+  await expectHome(page);
 
   await signOut(page);
   await signIn(page, username, "brand new password");
-  await expectOverview(page);
+  await expectHome(page);
 });
 
 test("a signed-in user can change the password", async ({ page }) => {
@@ -78,7 +79,7 @@ test("a signed-in user can change the password", async ({ page }) => {
   await page.goto("/");
   await signOut(page);
   await signIn(page, username, "brand new password");
-  await expectOverview(page);
+  await expectHome(page);
 });
 
 test("the recovery code can be copied to the clipboard", async ({ page, context }) => {
