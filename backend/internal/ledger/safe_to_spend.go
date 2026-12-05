@@ -9,8 +9,11 @@ import (
 // the current payday period (rule L8): its balance minus everything that is
 // already promised for the period. Income counts only once it is booked.
 type SafeToSpend struct {
-	AsOf      string // the app's date, YYYY-MM-DD
-	PeriodEnd string // last day of the current payday period
+	AsOf        string // the app's date, YYYY-MM-DD
+	PeriodStart string // first day of the current payday period
+	PeriodEnd   string // last day of the current payday period
+	// PeriodDays is the length of the period, so the app can show how much of it is left.
+	PeriodDays int
 	// DaysLeft counts the days from AsOf to PeriodEnd, both included.
 	DaysLeft int
 	// MainPotCents is the balance of the main pot on AsOf.
@@ -50,7 +53,10 @@ func (s *Store) SafeToSpend(ctx context.Context, ledgerID, today string) (SafeTo
 	if err != nil {
 		return SafeToSpend{}, err
 	}
-	out := SafeToSpend{AsOf: today, PeriodEnd: p.To}
+	out := SafeToSpend{AsOf: today, PeriodStart: p.From, PeriodEnd: p.To}
+	if out.PeriodDays, err = daysFromTo(p.From, p.To); err != nil {
+		return SafeToSpend{}, err
+	}
 	if out.DaysLeft, err = daysFromTo(today, p.To); err != nil {
 		return SafeToSpend{}, err
 	}

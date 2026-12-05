@@ -267,7 +267,10 @@ export interface PlanLine {
  */
 export interface SafeToSpend {
   as_of: string;
+  /** First and last day of the current payday period, and its length in days. */
+  period_start: string;
   period_end: string;
+  period_days: number;
   /** Days from as_of to period_end, both included. */
   days_left: number;
   main_pot_cents: number;
