@@ -185,14 +185,53 @@ export async function fillBooking(scope: Page | Locator, booking: Booking): Prom
 }
 
 /**
- * Opens the "+" sheet from the bottom bar and returns it. Inside a ledger it
- * books into that ledger, elsewhere into the personal ledger.
+ * Opens the "+" sheet from the bottom bar for an expense or income and
+ * returns it. Inside a ledger it books into that ledger, elsewhere into the
+ * personal ledger. Outside a module the sheet starts with the type captured
+ * last, so it switches to Expense if needed.
  */
 export async function openCapture(page: Page): Promise<Locator> {
   await page.getByRole("button", { name: "Add", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  const expense = dialog.getByRole("tab", { name: "Expense", exact: true });
+  if ((await expense.getAttribute("aria-selected")) !== "true") {
+    await expense.click();
+  }
   const sheet = page.getByRole("dialog", { name: "Add transaction" });
   await expect(sheet.getByLabel("Amount (€)")).toBeVisible();
   return sheet;
+}
+
+/** Opens the "+" sheet for a quest (switching to it if needed) and returns it. */
+export async function openQuestCapture(page: Page): Promise<Locator> {
+  await page.getByRole("button", { name: "Add", exact: true }).click();
+  await page.getByRole("dialog").getByRole("tab", { name: "Quest", exact: true }).click();
+  const sheet = page.getByRole("dialog", { name: "Add quest" });
+  await expect(sheet.getByLabel("Title", { exact: true })).toBeVisible();
+  return sheet;
+}
+
+/** Captures a quest through the "+" sheet: a title and, if given, a size. */
+export async function addQuest(page: Page, title: string, size?: string): Promise<void> {
+  const sheet = await openQuestCapture(page);
+  await sheet.getByLabel("Title", { exact: true }).fill(title);
+  if (size) {
+    await sheet.getByRole("button", { name: size, exact: true }).click();
+  }
+  await sheet.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(sheet).toBeHidden();
+}
+
+/** Opens the Quests module from the hub; its backlog lists every quest. */
+export async function openQuests(page: Page): Promise<void> {
+  await page.getByRole("tab", { name: "Home", exact: true }).click();
+  await moduleTile(page, "Quests").click();
+  await expect(page.getByRole("tab", { name: "Backlog", exact: true })).toBeVisible();
+}
+
+/** A quest's row in the backlog: the link that opens it. Hidden screens stay in the DOM. */
+export function questRow(page: Page, title: string): Locator {
+  return page.locator('a[href*="/quests/"]').filter({ hasText: title }).filter({ visible: true });
 }
 
 /** Saves the booking in the "+" sheet; the sheet closes. */

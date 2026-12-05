@@ -18,7 +18,11 @@ test("the hub leads to every module and to search", async ({ page }) => {
   await expect(moduleTile(page, "Money")).toContainText("safe to spend today");
   await visit(page, "Money", () => expectMoney(page));
 
-  for (const tile of ["Quests", "Shopping", "Oasis"]) {
+  await visit(page, "Quests", async () => {
+    await expect(page.getByRole("heading", { name: "Quests", exact: true })).toBeVisible();
+    await expect(page.getByText("Your backlog is empty").filter({ visible: true })).toBeVisible();
+  });
+  for (const tile of ["Shopping", "Oasis"]) {
     await visit(page, tile, async () => {
       await expect(page.getByRole("heading", { name: tile, exact: true })).toBeVisible();
       await expect(moduleTile(page, "Money")).toBeHidden();

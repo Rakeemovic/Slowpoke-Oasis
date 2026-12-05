@@ -61,8 +61,12 @@ Interface Guidelines, Material Design 3, Nielsen's usability heuristics and
 
 The signed-in app has one bottom bar: **Home · Lists · + · Search · Me**
 (`src/app/(tabs)/`). "+" is not a tab but a raised button that opens the
-capture sheet (`CaptureSheet`), the one place to add something new. Chips
-choose what (Expense; Quest and Item follow with their modules). An expense
+capture sheet (`CaptureSheet`), the one place to add something new. Tabs
+choose what: Expense or Quest (Item follows with its module). Inside a
+module the sheet starts with its type, elsewhere with the type captured last
+on this device. A quest needs only a title, with an optional row of sizes
+(`QuestSizePicker`, XS to XXL, an "i" explains them); everything else is set
+on the quest's edit screen, and the quest lands in the backlog. An expense
 or income uses `BookingForm`: inside a ledger it books into that ledger,
 elsewhere into the personal ledger, and the line under the amount
 (`BookingTarget`, "Personal · Main") unfolds to change ledger and pot.
@@ -88,6 +92,12 @@ before typing, an empty state says what can be found. Results are one list,
 newest first, each a `TransactionRow` led by its ledger and day
 ("Flat · Today"), with "Load more" at the end; tapping one opens it like in
 its ledger's list.
+
+Quests lists every quest under the pill **Backlog** (Today follows before
+it): open ones first, then done ones. Each row (`QuestRow`) has a round check
+box to tick the quest off or open it again, and the rest of the row opens
+the edit screen (title, size, category, due date, note, "Takes courage",
+delete). Due dates stay neutral: no "overdue", no red.
 
 Inside a module, its parts are **pills** at the top (`ModulePills`, a
 `Segmented` in the module's colour), never a second tab bar: the bar at the

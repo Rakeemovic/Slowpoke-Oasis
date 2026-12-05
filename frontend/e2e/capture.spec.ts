@@ -17,9 +17,9 @@ test("the + books into the personal ledger from home", async ({ page }) => {
   await register(page, uniqueUsername("cap"));
 
   const sheet = await openCapture(page);
-  // Quests and items come with their modules.
+  // Outside a module, a new device starts with expenses; items come with their module.
   await expect(sheet.getByRole("tab", { name: "Expense", exact: true })).toHaveAttribute("aria-selected", "true");
-  await expect(sheet.getByRole("tab", { name: "Quest", exact: true })).toBeDisabled();
+  await expect(sheet.getByRole("tab", { name: "Item", exact: true })).toBeDisabled();
   await expect(sheet.getByRole("button", { name: "Book into Personal · Main" })).toBeVisible();
 
   await fillBooking(sheet, { kind: "Income", amount: "80", category: "Salary" });

@@ -31,7 +31,7 @@ export default function HomeScreen() {
             module="quests"
             icon={Swords}
             name={t("quests")}
-            detail="Coming soon"
+            detail="Your backlog"
             href="/quests"
           />
         </View>

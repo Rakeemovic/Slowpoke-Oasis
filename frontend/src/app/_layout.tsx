@@ -83,6 +83,8 @@ function RootNavigator() {
           <Stack.Screen name="ledgers/[ledgerId]/insights" options={{ title: "Insights" }} />
           <Stack.Screen name="ledgers/[ledgerId]/review" options={{ title: "Weekly review" }} />
           <Stack.Screen name="households/[householdId]/members" options={{ title: "Members" }} />
+          {/* The title is the brand term, which the screen sets itself. */}
+          <Stack.Screen name="quests/[questId]" />
         </Stack.Protected>
       </Stack>
       {/* Overlays such as dialogs and dropdowns render here, above all screens. */}
