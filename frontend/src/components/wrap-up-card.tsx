@@ -8,8 +8,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Text } from "@/components/ui/text";
 import { useLoader } from "@/hooks/use-loader";
 import { monthName, today } from "@/lib/dates";
-import { finishedMonth } from "@/lib/wrap-up";
-import { readDismissedMonth, storeDismissedMonth } from "@/lib/wrap-up-storage";
+import { finishedMonth, readDismissedMonth, storeDismissedMonth } from "@/lib/wrap-up";
 
 /**
  * Points out the period that has just ended during the first days of the new
