@@ -2,6 +2,7 @@ import { useState } from "react";
 
 import { auth } from "@/api/endpoints";
 import { useAuth } from "@/auth/auth-context";
+import { CreateHouseholdCard } from "@/components/create-household-card";
 import { ErrorMessage } from "@/components/error-message";
 import { FormField } from "@/components/form-field";
 import { GameTermsCard } from "@/components/game-terms-card";
@@ -12,7 +13,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Text } from "@/components/ui/text";
 import { errorMessage } from "@/lib/errors";
 
-/** Everything about the signed-in person: the weekly review day, the wording, the password and signing out. */
+/** Everything about the signed-in person: households, the weekly review day, the wording, the password and signing out. */
 export default function MeScreen() {
   const { signOut } = useAuth();
   const [currentPassword, setCurrentPassword] = useState("");
@@ -39,6 +40,7 @@ export default function MeScreen() {
 
   return (
     <Screen>
+      <CreateHouseholdCard />
       <ReviewDayCard />
       <GameTermsCard />
       <Card>

@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { balance, book, createHousehold, ledgerCard, openLedger, register, transactionRow, uniqueUsername } from "./helpers";
+import { balance, book, createHousehold, openLedger, register, transactionRow, uniqueUsername } from "./helpers";
 
 test("a difference to the bank is booked as a correction that can only be deleted", async ({ page }) => {
   await register(page, uniqueUsername("rec"));
@@ -33,7 +33,7 @@ test("a matching balance is saved without a correction, and members cannot recon
   await register(memberPage, member);
   await register(ownerPage, uniqueUsername("reco"));
   await createHousehold(ownerPage, "Flat");
-  await ledgerCard(ownerPage, "Flat").click();
+  await openLedger(ownerPage, "Flat");
 
   await ownerPage.getByRole("link", { name: "Reconcile", exact: true }).click();
   await ownerPage.getByLabel("Balance at your bank (€)").fill("0");

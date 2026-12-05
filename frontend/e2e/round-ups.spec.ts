@@ -3,7 +3,6 @@ import { expect, test, type Page } from "@playwright/test";
 import {
   book,
   createHousehold,
-  ledgerCard,
   openLedger,
   openPot,
   register,
@@ -95,7 +94,7 @@ test("a new pot can collect round-ups right away and replaces the old one", asyn
 test("a household has no round-ups", async ({ page }) => {
   await register(page, uniqueUsername("round"));
   await createHousehold(page, "Flat");
-  await ledgerCard(page, "Flat").click();
+  await openLedger(page, "Flat");
   await openSection(page, "Pots");
   await page.getByRole("link", { name: "New pot" }).click();
   await expect(page.getByLabel("Name", { exact: true })).toBeVisible();

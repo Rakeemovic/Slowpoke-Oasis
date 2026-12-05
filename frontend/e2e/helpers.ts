@@ -97,39 +97,63 @@ export async function expectHome(page: Page): Promise<void> {
   await expect(moduleTile(page, "Money")).toBeVisible();
 }
 
-/** Opens the Money module from the hub: the list of ledgers and households. */
+/**
+ * The button above the pills that names the open ledger and opens the ledger
+ * switch. Without a name it matches whichever ledger is open.
+ */
+export function ledgerSwitch(page: Page, name?: string): Locator {
+  const label = name ? new RegExp(`^${escape(name)}, switch ledger$`) : /, switch ledger$/;
+  return page.getByRole("button", { name: label }).filter({ visible: true }).first();
+}
+
+/** Opens the Money module from the hub; it opens the ledger used last, else the personal one. */
 export async function openMoney(page: Page): Promise<void> {
+  await page.getByRole("tab", { name: "Home", exact: true }).click();
   await moduleTile(page, "Money").click();
   await expectMoney(page);
 }
 
 export async function expectMoney(page: Page): Promise<void> {
-  await expect(page.getByText("Households", { exact: true })).toBeVisible();
+  await expect(ledgerSwitch(page)).toBeVisible();
 }
 
-/** Goes to the list of ledgers through the hub, unless it is open already. */
-async function showMoney(page: Page): Promise<void> {
-  if (!(await page.getByText("Households", { exact: true }).filter({ visible: true }).first().isVisible())) {
+/** Opens the ledger switch and returns its sheet, which lists every ledger with its balance. */
+export async function openLedgerSwitch(page: Page): Promise<Locator> {
+  await ledgerSwitch(page).click();
+  const sheet = page.getByRole("dialog", { name: "Switch ledger" });
+  await expect(sheet).toBeVisible();
+  return sheet;
+}
+
+/** A ledger's row in the open ledger switch. */
+export function ledgerChoice(sheet: Locator, name: string): Locator {
+  return sheet.getByRole("button", { name: new RegExp(`^${escape(name)}`) });
+}
+
+/** Switches the open Money module to another ledger through the switch above the pills. */
+export async function switchLedger(page: Page, name: string): Promise<void> {
+  await ledgerChoice(await openLedgerSwitch(page), name).click();
+  await expect(ledgerSwitch(page, name)).toBeVisible();
+}
+
+/** Opens the overview of a ledger, through the hub and the ledger switch as needed. */
+export async function openLedger(page: Page, name: string): Promise<void> {
+  if (!(await ledgerSwitch(page).isVisible())) {
     await openMoney(page);
   }
-}
-
-/** The card of a ledger in the Money module. */
-export function ledgerCard(page: Page, name: string): Locator {
-  return page.getByRole("link").filter({ hasText: name });
-}
-
-export async function openLedger(page: Page, name: string): Promise<void> {
-  await showMoney(page);
-  await ledgerCard(page, name).click();
+  if (!(await ledgerSwitch(page, name).isVisible())) {
+    await switchLedger(page, name);
+  }
+  await openSection(page, "Overview");
   await expect(page.getByText("Estimated account balance", { exact: true })).toBeVisible();
 }
 
+/** Creates a household under Me. Its ledger then shows up in the ledger switch. */
 export async function createHousehold(page: Page, name: string): Promise<void> {
-  await showMoney(page);
-  await page.getByLabel("New household").fill(name);
-  await page.getByRole("button", { name: "Create household" }).click();
-  await expect(ledgerCard(page, name)).toBeVisible();
+  await openMe(page);
+  await page.getByLabel(/^(Guild|Household) name$/).fill(name);
+  await page.getByRole("button", { name: /^Create (guild|household)$/ }).click();
+  await expect(page.getByText(new RegExp(`“${escape(name)}” created`))).toBeVisible();
 }
 
 export interface Booking {
