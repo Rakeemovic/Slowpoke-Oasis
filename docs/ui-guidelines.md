@@ -10,8 +10,10 @@ Interface Guidelines, Material Design 3, Nielsen's usability heuristics and
 "Refactoring UI" (Wathan, Schoger).
 
 - **One main action per screen.** It is the filled button, or the floating
-  button at the bottom right on list screens (`FloatingAction`). Everything
-  else is outlined, ghost or a list row.
+  button at the bottom right on list screens that set things up, such as
+  "New pot" (`FloatingAction`). Everything else is outlined, ghost or a list
+  row. Capturing something new (a booking, later a quest or an item) always
+  goes through the "+" in the bottom bar, never a button of its own.
 - **Hierarchy by size and weight, not by colour.** The display font (Nunito)
   is only for headings and large amounts. Secondary text is
   `text-muted-foreground`, small section titles use `Text variant="overline"`.
@@ -59,9 +61,16 @@ Interface Guidelines, Material Design 3, Nielsen's usability heuristics and
 
 The signed-in app has one bottom bar: **Home · Lists · + · Search · Me**
 (`src/app/(tabs)/`). "+" is not a tab but a raised button that opens the
-capture sheet (`CaptureSheet`), the one place to add something new. "Me"
-holds the account settings, creating a household and signing out. Screens of a module (a ledger,
-a form) open on top of the bar with a back button.
+capture sheet (`CaptureSheet`), the one place to add something new. Chips
+choose what (Expense; Quest and Item follow with their modules). An expense
+or income uses `BookingForm`: inside a ledger it books into that ledger,
+elsewhere into the personal ledger, and the line under the amount
+(`BookingTarget`, "Personal · Main") unfolds to change ledger and pot.
+Categories are a grid of icon tiles (`CategoryGrid`). "Me"
+holds the account settings, creating a household and signing out. Home is
+a stack (`src/app/(tabs)/(home)/`): the hub and the modules opened from it
+(Money with its ledgers, Quests, …) stay inside the tab, so the bar and "+"
+stay in view. Forms and details open on top of the bar with a back button.
 
 Home is a hub: a search field that leads to Search, and one `ModuleTile` per
 module (Money, Quests, Shopping, Oasis) in the module's colour. A tile may

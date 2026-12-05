@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import { bar, book, euros, fillBooking, openLedger, openSection, register, uniqueUsername } from "./helpers";
+import { bar, book, euros, fillBooking, openLedger, openSection, register, uniqueUsername, openCapture } from "./helpers";
 
 /** The month before this one as YYYY-MM; paydays start on the 1st here, so it is the period before. */
 function previousMonth(): string {
@@ -38,13 +38,11 @@ test("insights split a period by purpose and compare it with the one before", as
   // This period: income, a need, a spontaneous want and 300 € moved into a pot.
   await book(page, { kind: "Income", amount: "2000", category: "Salary" });
   await book(page, { kind: "Expense", amount: "100", category: "Groceries" });
-  await page.getByRole("link", { name: "Add transaction" }).click();
-  await fillBooking(page, { kind: "Expense", amount: "40", category: "Eating out" });
+  await fillBooking(await openCapture(page), { kind: "Expense", amount: "40", category: "Eating out" });
   await page.getByRole("switch", { name: "Spontaneous" }).click();
   await saveAndReturn(page);
   // The period before: 50 € for groceries.
-  await page.getByRole("link", { name: "Add transaction" }).click();
-  await fillBooking(page, { kind: "Expense", amount: "50", category: "Groceries" });
+  await fillBooking(await openCapture(page), { kind: "Expense", amount: "50", category: "Groceries" });
   await page.getByLabel("Date (YYYY-MM-DD)").fill(`${previousMonth()}-15`);
   await saveAndReturn(page);
   await saveInto(page, "Holiday", "300");

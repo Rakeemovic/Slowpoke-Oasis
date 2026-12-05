@@ -21,6 +21,11 @@ export function requestRefresh() {
   if (now - lastRequest < MIN_INTERVAL_MS) {
     return;
   }
-  lastRequest = now;
+  forceRefresh();
+}
+
+/** Reloads every listening loader at once, for when the data has surely changed (e.g. after saving). */
+export function forceRefresh() {
+  lastRequest = Date.now();
   listeners.forEach((listener) => listener());
 }

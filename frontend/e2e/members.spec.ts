@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { book, createHousehold, ledgerChoice, ledgerSwitch, openLedger, openLedgerSwitch, register, uniqueUsername, openSection, backToOverview } from "./helpers";
+import { book, createHousehold, expectHome, ledgerChoice, ledgerSwitch, openLedger, openLedgerSwitch, register, uniqueUsername, openSection, backToOverview } from "./helpers";
 
 test("members share a household, hand over ownership and leave", async ({ page: ownerPage, browser }) => {
   // Two separate browser contexts: two users with their own sessions at once.
@@ -42,7 +42,13 @@ test("members share a household, hand over ownership and leave", async ({ page: 
   await ownerPage.getByRole("button", { name: "Leave household" }).click();
   await ownerPage.getByRole("alertdialog").getByRole("button", { name: "Leave" }).click();
   await expect(ledgerSwitch(ownerPage, "Personal")).toBeVisible();
-  await expect(ledgerChoice(await openLedgerSwitch(ownerPage), "Oasis")).toHaveCount(0);
+  const sheet = await openLedgerSwitch(ownerPage);
+  await expect(ledgerChoice(sheet, "Oasis")).toHaveCount(0);
+  await sheet.getByRole("button", { name: "Close" }).click();
+  // The household's screens are gone, so the back arrow leads home, not into it.
+  // (The browser's history still holds the old address; the app's stack does not.)
+  await ownerPage.getByRole("link", { name: /, back$/ }).filter({ visible: true }).click();
+  await expectHome(ownerPage);
 
   // The member is now the only one left, and the owner.
   await openSection(memberPage, "Members");

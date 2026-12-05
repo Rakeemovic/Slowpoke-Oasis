@@ -1,4 +1,4 @@
-import { router, Tabs } from "expo-router";
+import { router, Stack } from "expo-router";
 import { Search, ShoppingBasket, Swords, TreePalm, Wallet } from "lucide-react-native";
 import { Pressable, View } from "react-native";
 
@@ -22,7 +22,7 @@ export default function HomeScreen() {
   const { t } = useLexicon();
   return (
     <Screen>
-      <Tabs.Screen options={{ headerRight: () => <HeaderActions /> }} />
+      <Stack.Screen options={{ headerRight: () => <HeaderActions /> }} />
       <SearchField />
       <View className="gap-3">
         <View className="flex-row gap-3">
