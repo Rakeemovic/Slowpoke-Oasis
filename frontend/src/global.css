@@ -7,6 +7,12 @@
  * colour on screen comes from here or from the hue palette in
  * src/lib/hues.ts, so both schemes stay consistent. Keep src/lib/theme.ts in
  * sync, it repeats the values for the navigation header and icons.
+ *
+ * Module colours ("colour = place"): each module wears one fixed colour, a
+ * strong one for text and icons, a soft one for surfaces and a border. Gold is
+ * for coins and XP, and the Oasis wears it too. In dark mode the soft colours
+ * are toned down, mixed into the card colour, so they stay solid. Every strong
+ * colour reaches 4.5:1 on its soft colour, the card and the background.
  */
 @layer base {
   :root {
@@ -31,6 +37,18 @@
     --input: 38 22% 80%;
     --ring: 174 82% 35%;
     --radius: 0.875rem;
+    --money: 175 76% 25%;
+    --money-soft: 166 41% 89%;
+    --money-border: 168 37% 79%;
+    --quests: 263 70% 50%;
+    --quests-soft: 259 73% 94%;
+    --quests-border: 259 68% 88%;
+    --shopping: 17 89% 38%;
+    --shopping-soft: 27 82% 91%;
+    --shopping-border: 26 73% 83%;
+    --gold: 26 93% 33%;
+    --gold-soft: 41 86% 89%;
+    --gold-border: 42 75% 78%;
   }
 
   .dark:root {
@@ -54,5 +72,17 @@
     --border: 199 22% 18%;
     --input: 199 20% 24%;
     --ring: 170 72% 48%;
+    --money: 171 77% 64%;
+    --money-soft: 183 41% 14%;
+    --money-border: 178 50% 19%;
+    --quests: 252 95% 85%;
+    --quests-soft: 229 23% 20%;
+    --quests-border: 241 22% 30%;
+    --shopping: 31 97% 72%;
+    --shopping-soft: 34 17% 17%;
+    --shopping-border: 29 35% 24%;
+    --gold: 46 97% 65%;
+    --gold-soft: 63 20% 16%;
+    --gold-border: 49 40% 22%;
   }
 }

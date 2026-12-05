@@ -21,6 +21,16 @@ Interface Guidelines, Material Design 3, Nielsen's usability heuristics and
   amber (`warning`) asks for attention. Expenses stay in the text colour,
   because spending is normal, not an error. Nothing relies on colour alone:
   there is always a text or an icon as well.
+- **Colour = place.** Each module wears one fixed colour, in both schemes:
+  Money teal (`money`), Quests violet (`quests`), Shopping orange
+  (`shopping`), Oasis gold (`gold`). **Gold** also marks coins and XP
+  everywhere and is never used for euros, so the two never look alike.
+  Every colour has a strong tone (text, icons, fills), a `soft` tone
+  (surfaces) and a `border` tone; dark mode tones the soft colours down.
+  Screens take them from `moduleHue(module)` or `GOLD_HUE`
+  (`src/lib/hues.ts`) and never write the classes themselves. Text on a
+  strong fill uses `text-primary-foreground`. All pairs reach at least
+  4.5:1.
 - **Every item has a face.** Categories, pots and members get an icon tile in
   a hue derived from their ID (`src/lib/hues.ts`), so lists can be scanned
   without reading. Icons of the default categories: `src/lib/icons.ts`.
