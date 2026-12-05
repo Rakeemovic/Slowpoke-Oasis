@@ -9,7 +9,7 @@ import {
   transactionRow,
   uniqueUsername,
   openSection,
-  backToOverview,
+  backToOverview, openCapture,
 } from "./helpers";
 
 /** Opens the categories screen from the ledger screen. */
@@ -28,8 +28,7 @@ test("the owner renames, archives and deletes categories; bookings can be sponta
   await openLedger(page, "Personal");
 
   // A spontaneous expense shows the mark in the list.
-  await page.getByRole("link", { name: "Add transaction" }).click();
-  await fillBooking(page, { kind: "Expense", amount: "12,50", category: "Leisure" });
+  await fillBooking(await openCapture(page), { kind: "Expense", amount: "12,50", category: "Leisure" });
   await page.getByRole("switch", { name: "Spontaneous" }).click();
   await page.getByRole("button", { name: "Save" }).click();
   await expect(transactionRow(page, "Leisure").getByLabel("Spontaneous")).toBeVisible();
@@ -77,9 +76,9 @@ test("the owner renames, archives and deletes categories; bookings can be sponta
   await backToOverview(page);
 
   await expect(transactionRow(page, "Other").getByLabel("Spontaneous")).toBeVisible();
-  await page.getByRole("link", { name: "Add transaction" }).click();
-  await expect(page.getByRole("button", { name: "Household", exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Rent", exact: true })).toHaveCount(0);
+  const sheet = await openCapture(page);
+  await expect(sheet.getByRole("button", { name: "Household", exact: true })).toBeVisible();
+  await expect(sheet.getByRole("button", { name: "Rent", exact: true })).toHaveCount(0);
 });
 
 test("household members add categories, only the owner changes them", async ({ page: ownerPage, browser }) => {
@@ -113,8 +112,7 @@ test("household members add categories, only the owner changes them", async ({ p
 
   // The member's spontaneous booking: the owner may edit it but not change the mark.
   await backToOverview(memberPage);
-  await memberPage.getByRole("link", { name: "Add transaction" }).click();
-  await fillBooking(memberPage, { kind: "Expense", amount: "8", category: "Plants" });
+  await fillBooking(await openCapture(memberPage), { kind: "Expense", amount: "8", category: "Plants" });
   await memberPage.getByRole("switch", { name: "Spontaneous" }).click();
   await memberPage.getByRole("button", { name: "Save" }).click();
   await expect(memberPage.getByText("Estimated account balance", { exact: true })).toBeVisible();

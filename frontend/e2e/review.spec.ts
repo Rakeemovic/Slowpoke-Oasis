@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import { fillBooking, openLedger, openMe, register, uniqueUsername } from "./helpers";
+import { fillBooking, openLedger, openMe, register, uniqueUsername, openCapture } from "./helpers";
 
 /** Yesterday as YYYY-MM-DD in local time: a review covers the days up to yesterday. */
 function yesterday(): string {
@@ -11,8 +11,7 @@ function yesterday(): string {
 }
 
 async function bookYesterday(page: Page, category: string, amount: string): Promise<void> {
-  await page.getByRole("link", { name: "Add transaction" }).click();
-  await fillBooking(page, { kind: "Expense", amount, category });
+  await fillBooking(await openCapture(page), { kind: "Expense", amount, category });
   await page.getByLabel("Date (YYYY-MM-DD)").fill(yesterday());
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByText("Estimated account balance", { exact: true })).toBeVisible();
@@ -59,8 +58,7 @@ test("the review names categories over plan and leads to the budget", async ({ p
   await page.getByRole("tab", { name: "Overview", exact: true }).click();
 
   // Booked today for the budget of this month; yesterday's booking opens the review.
-  await page.getByRole("link", { name: "Add transaction" }).click();
-  await fillBooking(page, { kind: "Expense", amount: "30", category: "Groceries" });
+  await fillBooking(await openCapture(page), { kind: "Expense", amount: "30", category: "Groceries" });
   await page.getByRole("button", { name: "Save" }).click();
   await bookYesterday(page, "Eating out", "5");
 

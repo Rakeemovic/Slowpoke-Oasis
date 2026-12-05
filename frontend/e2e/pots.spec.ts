@@ -9,7 +9,8 @@ import {
   transactionRow,
   uniqueUsername,
   openSection,
-  backToOverview,
+  backToOverview, openCapture,
+  choosePot,
 } from "./helpers";
 
 test.beforeEach(async ({ page }) => {
@@ -49,13 +50,12 @@ test("a booking goes into a chosen pot and money moves between pots", async ({ p
   await page.goBack();
 
   // The picker only appears once there is more than the default pot.
-  await page.getByRole("link", { name: "Add transaction" }).click();
-  await fillBooking(page, {
+  await fillBooking(await openCapture(page), {
     kind: "Income",
     amount: "100",
     category: "Salary",
   });
-  await page.getByRole("button", { name: "Holiday", exact: true }).click();
+  await choosePot(page, "Holiday");
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByText("Estimated account balance", { exact: true })).toBeVisible();
 
@@ -104,10 +104,12 @@ test("a pot can be renamed, archived and restored", async ({ page }) => {
   // An archived pot is no longer offered when booking (rule T5). The picker only
   // shows once the pots are loaded, so waiting for "Spare" makes the check meaningful.
   await page.goBack();
-  await page.getByRole("link", { name: "Add transaction" }).click();
-  await expect(page.getByRole("button", { name: "Spare", exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Trip", exact: true })).toHaveCount(0);
-  await backToOverview(page);
+  await openSection(page, "Overview");
+  const sheet = await openCapture(page);
+  await sheet.getByRole("button", { name: /^Book into / }).click();
+  await expect(sheet.getByRole("button", { name: "Spare", exact: true })).toBeVisible();
+  await expect(sheet.getByRole("button", { name: "Trip", exact: true })).toHaveCount(0);
+  await sheet.getByRole("button", { name: "Close" }).click();
 
   await openPots(page);
   await page.getByRole("link", { name: /Trip/ }).click();

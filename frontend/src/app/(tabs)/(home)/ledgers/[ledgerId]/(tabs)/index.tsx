@@ -7,7 +7,6 @@ import { ledgers, pots as potsApi } from "@/api/endpoints";
 import { DuePayments } from "@/components/due-payments";
 import { EmptyState } from "@/components/empty-state";
 import { ErrorMessage } from "@/components/error-message";
-import { FloatingAction } from "@/components/floating-action";
 import { LedgerBalance } from "@/components/ledger-balance";
 import { ListSection } from "@/components/list";
 import { BlurFade } from "@/components/magic/blur-fade";
@@ -48,8 +47,8 @@ export default function LedgerOverviewScreen() {
   const [balanceVersion, setBalanceVersion] = useState(0);
 
   return (
-    <Screen
-      floating={<FloatingAction label="Add transaction" href={{ pathname: "/ledgers/[ledgerId]/new", params: { ledgerId } }} />}>
+    // New bookings come from the "+" in the bottom bar, which books into this ledger.
+    <Screen>
       <Card>
         <CardContent className="gap-5">
           <LedgerBalance ledgerId={ledgerId} size="large" version={balanceVersion} />
@@ -79,7 +78,7 @@ export default function LedgerOverviewScreen() {
       <ErrorMessage message={error ?? categoryList.error ?? potList.error} onRetry={reload} />
       {loading && !transactions && <Skeleton className="h-40 w-full rounded-2xl" />}
       {transactions?.length === 0 && (
-        <EmptyState icon={ReceiptText} title="No transactions yet" text="Tap “Add transaction” to book the first one." />
+        <EmptyState icon={ReceiptText} title="No transactions yet" text="Tap + below to book the first one." />
       )}
       {transactions &&
         groupByDay(transactions).map((group, index) => (

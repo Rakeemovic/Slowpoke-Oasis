@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import { fillBooking, openLedger, openSection, register, uniqueUsername } from "./helpers";
+import { fillBooking, openLedger, openSection, register, uniqueUsername, openCapture } from "./helpers";
 
 /** A day of the current month; paydays start on the 1st here, so it is also a day of the period. */
 function dayOfThisMonth(day: number): Date {
@@ -18,8 +18,7 @@ async function bookLastMonth(page: Page): Promise<void> {
     { kind: "Income" as const, amount: "100", category: "Salary" },
     { kind: "Expense" as const, amount: "130", category: "Groceries" },
   ]) {
-    await page.getByRole("link", { name: "Add transaction" }).click();
-    await fillBooking(page, booking);
+    await fillBooking(await openCapture(page), booking);
     await page.getByLabel("Date (YYYY-MM-DD)").fill(`${previousMonth}-15`);
     await page.getByRole("button", { name: "Save" }).click();
     await expect(page.getByText("Estimated account balance", { exact: true })).toBeVisible();

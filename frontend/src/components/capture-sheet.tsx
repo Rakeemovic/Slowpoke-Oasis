@@ -12,7 +12,7 @@ import { useLoader } from "@/hooks/use-loader";
 import { moduleHue, type AppModule } from "@/lib/hues";
 import { loadMyLedgers } from "@/lib/ledgers";
 import { useLexicon } from "@/lib/lexicon";
-import { requestRefresh } from "@/lib/refresh";
+import { forceRefresh } from "@/lib/refresh";
 import { cn } from "@/lib/utils";
 
 /**
@@ -68,7 +68,7 @@ function ExpenseCapture({ onDone }: { onDone: () => void }) {
   const { data, error, reload } = useLoader(loadMyLedgers);
   const booking = useBookingWithTopUp(() => {
     // Screens in view (the ledger's overview, the hub) show the new booking at once.
-    requestRefresh();
+    forceRefresh();
     onDone();
   });
 

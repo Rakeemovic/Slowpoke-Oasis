@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 /**
  * Scrollable page with the app background and a readable maximum width on
  * large screens. `floating` is a button that stays in place above the content,
- * such as "Add transaction"; the content gets room at the end so the button
+ * such as "New pot"; the content gets room at the end so the button
  * never covers the last row.
  */
 export function Screen({ children, floating }: { children: ReactNode; floating?: ReactNode }) {

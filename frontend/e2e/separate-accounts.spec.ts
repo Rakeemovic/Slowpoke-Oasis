@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { balance, book, fillBooking, openLedger, openPot, register, uniqueUsername, openSection } from "./helpers";
+import { balance, book, fillBooking, openLedger, openPot, register, uniqueUsername, openSection, openCapture, choosePot } from "./helpers";
 
 test.beforeEach(async ({ page }) => {
   await register(page, uniqueUsername("sep"));
@@ -21,9 +21,8 @@ test("a real sub-account is left out of the estimated balance and listed on its 
   await page.goBack();
 
   // 300 € arrive in the sub-account: they are not on the main account.
-  await page.getByRole("link", { name: "Add transaction" }).click();
-  await fillBooking(page, { kind: "Income", amount: "300", category: "Salary" });
-  await page.getByRole("button", { name: "Savings", exact: true }).click();
+  await fillBooking(await openCapture(page), { kind: "Income", amount: "300", category: "Salary" });
+  await choosePot(page, "Savings");
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByText("Estimated account balance", { exact: true })).toBeVisible();
   await expect(balance(page, "1.000,00")).toBeVisible();

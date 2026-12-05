@@ -201,13 +201,19 @@ export async function saveCapture(sheet: Locator): Promise<void> {
   await expect(sheet).toBeHidden();
 }
 
-/** Books an income or expense from the ledger screen and returns to it. */
+/** Books an income or expense into the open ledger through the "+" sheet. */
 export async function book(page: Page, booking: Booking): Promise<void> {
-  // Buttons wrapped in a router Link are links for the browser, not buttons.
-  await page.getByRole("link", { name: "Add transaction" }).click();
-  await fillBooking(page, booking);
-  await page.getByRole("button", { name: "Save" }).click();
+  const sheet = await openCapture(page);
+  await fillBooking(sheet, booking);
+  await saveCapture(sheet);
   await expect(page.getByText("Estimated account balance", { exact: true })).toBeVisible();
+}
+
+/** In the "+" sheet, unfolds the line under the amount and picks a pot. */
+export async function choosePot(page: Page, pot: string): Promise<void> {
+  const sheet = page.getByRole("dialog", { name: "Add transaction" });
+  await sheet.getByRole("button", { name: /^Book into / }).click();
+  await sheet.getByRole("button", { name: pot, exact: true }).click();
 }
 
 /**
