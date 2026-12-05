@@ -8,6 +8,7 @@ import (
 	"github.com/Rakeemovic/slowpoke-oasis/backend/internal/auth"
 	"github.com/Rakeemovic/slowpoke-oasis/backend/internal/ledger"
 	"github.com/Rakeemovic/slowpoke-oasis/backend/internal/store"
+	"github.com/Rakeemovic/slowpoke-oasis/backend/internal/tasks"
 )
 
 // errRegistrationClosed answers a registration on a server that takes no new
@@ -69,6 +70,13 @@ var statusByError = []struct {
 		auth.ErrInvalidUsername,
 		auth.ErrInvalidPassword,
 		auth.ErrInvalidWeekday,
+		tasks.ErrInvalidTitle,
+		tasks.ErrNoteTooLong,
+		tasks.ErrInvalidPoints,
+		tasks.ErrInvalidDueDate,
+		tasks.ErrInvalidStatus,
+		tasks.ErrInvalidName,
+		tasks.ErrInvalidAttribute,
 	}},
 	{http.StatusUnauthorized, []error{
 		auth.ErrInvalidCredentials,
@@ -94,6 +102,8 @@ var statusByError = []struct {
 		ledger.ErrMemberNotFound,
 		ledger.ErrNotMember,
 		auth.ErrUserNotFound,
+		tasks.ErrTaskNotFound,
+		tasks.ErrCategoryNotFound,
 	}},
 	// The request is valid but does not fit the current state of the data.
 	{http.StatusConflict, []error{
@@ -120,6 +130,11 @@ var statusByError = []struct {
 		ledger.ErrReserveInUse,
 		ledger.ErrReviewNotDue,
 		auth.ErrUsernameTaken,
+		tasks.ErrAlreadyDone,
+		tasks.ErrNotDone,
+		tasks.ErrCategoryArchived,
+		tasks.ErrCategoryLimit,
+		tasks.ErrCategoryNameUsed,
 	}},
 	{http.StatusTooManyRequests, []error{
 		auth.ErrTooManyAttempts,

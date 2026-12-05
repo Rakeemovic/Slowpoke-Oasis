@@ -1,0 +1,398 @@
+package tasks
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/Rakeemovic/slowpoke-oasis/backend/internal/store"
+)
+
+// Errors for tasks.
+var (
+	ErrTaskNotFound   = errors.New("task not found")
+	ErrInvalidTitle   = errors.New("title must have between 1 and 200 characters")
+	ErrNoteTooLong    = errors.New("note may have at most 2000 characters")
+	ErrInvalidPoints  = errors.New("points must be 1, 2, 3, 5, 8 or 13 (XS to XXL), or 0 for no size")
+	ErrInvalidDueDate = errors.New("due_on must be a date as YYYY-MM-DD")
+	ErrAlreadyDone    = errors.New("this task is already done")
+	ErrNotDone        = errors.New("this task is not done")
+)
+
+// maxNoteRunes limits a task's note (rule Q2).
+const maxNoteRunes = 2000
+
+// QuickPoints is the size XS. A task of this size is a quick quest that
+// takes under two minutes (rule Q3).
+const QuickPoints = 1
+
+// validPoints reports whether points is a size from XS (1) to XXL (13), or 0
+// for no size (rule Q3).
+func validPoints(points int) bool {
+	switch points {
+	case 0, 1, 2, 3, 5, 8, 13:
+		return true
+	}
+	return false
+}
+
+// Task is a stored personal task. Optional values are empty or 0 when not set.
+type Task struct {
+	ID         string
+	Title      string
+	Note       string
+	Points     int
+	CategoryID string
+	DueOn      string
+	IsCourage  bool
+	// DoneAt is when the task was completed, empty while it is open.
+	DoneAt    string
+	CreatedAt string
+	UpdatedAt string
+}
+
+// DeletedTask is a soft-deleted task that can still be restored (rule Q7).
+type DeletedTask struct {
+	Task
+	DeletedAt string
+}
+
+// NewTask is the input for creating a task. Only UserID and Title are
+// required, so a task can be captured quickly (rule Q2).
+type NewTask struct {
+	UserID     string
+	Title      string
+	Note       string
+	Points     int
+	CategoryID string
+	DueOn      string
+	IsCourage  bool
+}
+
+// TaskPatch changes a task. Nil fields stay unchanged; an empty string or 0
+// removes an optional value.
+type TaskPatch struct {
+	Title      *string
+	Note       *string
+	Points     *int
+	CategoryID *string
+	DueOn      *string
+	IsCourage  *bool
+}
+
+// Status selects tasks in a list.
+type Status string
+
+const (
+	StatusAll  Status = ""
+	StatusOpen Status = "open"
+	StatusDone Status = "done"
+)
+
+// ListFilter selects a user's tasks.
+type ListFilter struct {
+	UserID string
+	Status Status
+	// Limit and Offset page through the result. A limit of 0 returns everything.
+	Limit  int
+	Offset int
+}
+
+// ErrInvalidStatus is returned for an unknown Status.
+var ErrInvalidStatus = errors.New("status must be open, done or empty")
+
+// cleanTitle trims a title and checks its length (rule Q2).
+func cleanTitle(title string) (string, error) {
+	t := strings.TrimSpace(title)
+	if l := utf8.RuneCountInString(t); l < 1 || l > 200 {
+		return "", ErrInvalidTitle
+	}
+	return t, nil
+}
+
+// checkNote checks the length of a note (rule Q2).
+func checkNote(note string) error {
+	if utf8.RuneCountInString(note) > maxNoteRunes {
+		return ErrNoteTooLong
+	}
+	return nil
+}
+
+// checkDueOn checks an optional due date (rule Q4).
+func checkDueOn(dueOn string) error {
+	if dueOn != "" && !store.ValidDate(dueOn) {
+		return ErrInvalidDueDate
+	}
+	return nil
+}
+
+// nullIfZero maps 0 to SQL NULL, used for the optional size.
+func nullIfZero(v int) any {
+	if v == 0 {
+		return nil
+	}
+	return v
+}
+
+// taskColumns lists the columns of a Task for queries on task t; scanTargets
+// returns the matching targets.
+const taskColumns = `t.id, t.title, COALESCE(t.note, ''), COALESCE(t.points, 0),
+	COALESCE(t.category_id, ''), COALESCE(t.due_on, ''), t.is_courage,
+	COALESCE(t.done_at, ''), t.created_at, t.updated_at`
+
+func (t *Task) scanTargets() []any {
+	return []any{&t.ID, &t.Title, &t.Note, &t.Points, &t.CategoryID, &t.DueOn,
+		&t.IsCourage, &t.DoneAt, &t.CreatedAt, &t.UpdatedAt}
+}
+
+// CreateTask adds a task for a user and returns its ID. A chosen category
+// must be the user's own and active (rule Q5).
+func (s *Store) CreateTask(ctx context.Context, in NewTask, now time.Time) (string, error) {
+	title, err := cleanTitle(in.Title)
+	if err != nil {
+		return "", err
+	}
+	if err := checkNote(in.Note); err != nil {
+		return "", err
+	}
+	if !validPoints(in.Points) {
+		return "", ErrInvalidPoints
+	}
+	if err := checkDueOn(in.DueOn); err != nil {
+		return "", err
+	}
+	if in.CategoryID != "" {
+		if err := s.ensureCategory(ctx, s.db, in.UserID, in.CategoryID, true); err != nil {
+			return "", err
+		}
+	}
+	id, ts := store.NewID(), store.Timestamp(now)
+	_, err = s.db.ExecContext(ctx, `
+		INSERT INTO task (id, user_id, title, note, points, category_id, due_on, is_courage, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		id, in.UserID, title, store.NullIfEmpty(in.Note), nullIfZero(in.Points),
+		store.NullIfEmpty(in.CategoryID), store.NullIfEmpty(in.DueOn), in.IsCourage, ts, ts)
+	if err != nil {
+		return "", err
+	}
+	return id, nil
+}
+
+// GetTask returns one of the user's tasks that is not deleted. Tasks of other
+// users are not found, so their existence stays hidden (rule Q1).
+func (s *Store) GetTask(ctx context.Context, userID, id string) (Task, error) {
+	var t Task
+	err := s.db.QueryRowContext(ctx, `SELECT `+taskColumns+` FROM task t
+		WHERE t.id = ? AND t.user_id = ? AND t.deleted_at IS NULL`, id, userID,
+	).Scan(t.scanTargets()...)
+	return t, orNotFound(err, ErrTaskNotFound)
+}
+
+// ListTasks returns the user's tasks that are not deleted: open ones first,
+// newest first, then done ones, most recently done first.
+func (s *Store) ListTasks(ctx context.Context, f ListFilter) ([]Task, error) {
+	query := `SELECT ` + taskColumns + ` FROM task t WHERE t.user_id = ? AND t.deleted_at IS NULL`
+	args := []any{f.UserID}
+	switch f.Status {
+	case StatusAll:
+	case StatusOpen:
+		query += ` AND t.done_at IS NULL`
+	case StatusDone:
+		query += ` AND t.done_at IS NOT NULL`
+	default:
+		return nil, ErrInvalidStatus
+	}
+	query += ` ORDER BY t.done_at IS NOT NULL, t.done_at DESC, t.created_at DESC, t.id`
+	pc, pargs := store.PageClause(f.Limit, f.Offset)
+	rows, err := s.db.QueryContext(ctx, query+pc, append(args, pargs...)...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var out []Task
+	for rows.Next() {
+		var t Task
+		if err := rows.Scan(t.scanTargets()...); err != nil {
+			return nil, err
+		}
+		out = append(out, t)
+	}
+	return out, rows.Err()
+}
+
+// UpdateTask changes a task of the user. A newly chosen category must be the
+// user's own and active; keeping an archived one is fine (rule Q5).
+func (s *Store) UpdateTask(ctx context.Context, userID, id string, p TaskPatch, now time.Time) error {
+	sets, args, err := taskChanges(p)
+	if err != nil {
+		return err
+	}
+	return s.inTx(ctx, func(tx *sql.Tx) error {
+		var current string
+		err := tx.QueryRowContext(ctx,
+			`SELECT COALESCE(category_id, '') FROM task WHERE id = ? AND user_id = ? AND deleted_at IS NULL`,
+			id, userID,
+		).Scan(&current)
+		if err != nil {
+			return orNotFound(err, ErrTaskNotFound)
+		}
+		if p.CategoryID != nil && *p.CategoryID != "" && *p.CategoryID != current {
+			if err := s.ensureCategory(ctx, tx, userID, *p.CategoryID, true); err != nil {
+				return err
+			}
+		}
+		if len(sets) == 0 {
+			return nil
+		}
+		sets, args := append(sets, "updated_at = ?"), append(args, store.Timestamp(now))
+		_, err = tx.ExecContext(ctx,
+			`UPDATE task SET `+strings.Join(sets, ", ")+` WHERE id = ? AND user_id = ?`,
+			append(args, id, userID)...)
+		return err
+	})
+}
+
+// taskChanges checks the fields of a patch and turns them into SET clauses.
+func taskChanges(p TaskPatch) ([]string, []any, error) {
+	var sets []string
+	var args []any
+	set := func(clause string, value any) {
+		sets, args = append(sets, clause), append(args, value)
+	}
+	if p.Title != nil {
+		title, err := cleanTitle(*p.Title)
+		if err != nil {
+			return nil, nil, err
+		}
+		set("title = ?", title)
+	}
+	if p.Note != nil {
+		if err := checkNote(*p.Note); err != nil {
+			return nil, nil, err
+		}
+		set("note = ?", store.NullIfEmpty(*p.Note))
+	}
+	if p.Points != nil {
+		if !validPoints(*p.Points) {
+			return nil, nil, ErrInvalidPoints
+		}
+		set("points = ?", nullIfZero(*p.Points))
+	}
+	if p.CategoryID != nil {
+		set("category_id = ?", store.NullIfEmpty(*p.CategoryID))
+	}
+	if p.DueOn != nil {
+		if err := checkDueOn(*p.DueOn); err != nil {
+			return nil, nil, err
+		}
+		set("due_on = ?", store.NullIfEmpty(*p.DueOn))
+	}
+	if p.IsCourage != nil {
+		set("is_courage = ?", *p.IsCourage)
+	}
+	return sets, args, nil
+}
+
+// CompleteTask marks an open task of the user as done (rule Q6).
+func (s *Store) CompleteTask(ctx context.Context, userID, id string, now time.Time) error {
+	return s.changeStatus(ctx, userID, id, true, now)
+}
+
+// ReopenTask makes a done task of the user open again (rule Q6).
+func (s *Store) ReopenTask(ctx context.Context, userID, id string, now time.Time) error {
+	return s.changeStatus(ctx, userID, id, false, now)
+}
+
+// changeStatus moves a task between open and done. Asking for the state it
+// already has is a conflict, so a later reward cannot be paid twice.
+func (s *Store) changeStatus(ctx context.Context, userID, id string, done bool, now time.Time) error {
+	return s.inTx(ctx, func(tx *sql.Tx) error {
+		var isDone bool
+		err := tx.QueryRowContext(ctx,
+			`SELECT done_at IS NOT NULL FROM task WHERE id = ? AND user_id = ? AND deleted_at IS NULL`,
+			id, userID,
+		).Scan(&isDone)
+		if err != nil {
+			return orNotFound(err, ErrTaskNotFound)
+		}
+		if done && isDone {
+			return ErrAlreadyDone
+		}
+		if !done && !isDone {
+			return ErrNotDone
+		}
+		ts := store.Timestamp(now)
+		var doneAt any
+		if done {
+			doneAt = ts
+		}
+		_, err = tx.ExecContext(ctx,
+			`UPDATE task SET done_at = ?, updated_at = ? WHERE id = ? AND user_id = ?`, doneAt, ts, id, userID)
+		return err
+	})
+}
+
+// DeleteTask soft-deletes a task of the user (rule Q7): it is hidden and can
+// be restored until the cleanup job removes it after 30 days.
+func (s *Store) DeleteTask(ctx context.Context, userID, id string, now time.Time) error {
+	ts := store.Timestamp(now)
+	res, err := s.db.ExecContext(ctx,
+		`UPDATE task SET deleted_at = ?, updated_at = ? WHERE id = ? AND user_id = ? AND deleted_at IS NULL`,
+		ts, ts, id, userID)
+	if err != nil {
+		return err
+	}
+	return requireAffected(res, ErrTaskNotFound)
+}
+
+// ListDeletedTasks returns the user's soft-deleted tasks that can still be
+// restored, most recently deleted first.
+func (s *Store) ListDeletedTasks(ctx context.Context, userID string, now time.Time, limit, offset int) ([]DeletedTask, error) {
+	pc, pargs := store.PageClause(limit, offset)
+	rows, err := s.db.QueryContext(ctx, `SELECT `+taskColumns+`, t.deleted_at FROM task t
+		WHERE t.user_id = ? AND t.deleted_at IS NOT NULL AND t.deleted_at >= ?
+		ORDER BY t.deleted_at DESC, t.id`+pc,
+		append([]any{userID, store.RetentionCutoff(now)}, pargs...)...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var out []DeletedTask
+	for rows.Next() {
+		var d DeletedTask
+		if err := rows.Scan(append(d.scanTargets(), &d.DeletedAt)...); err != nil {
+			return nil, err
+		}
+		out = append(out, d)
+	}
+	return out, rows.Err()
+}
+
+// RestoreTask brings back a soft-deleted task of the user within the
+// retention period (rule Q7). Its category stays, even if archived meanwhile.
+func (s *Store) RestoreTask(ctx context.Context, userID, id string, now time.Time) error {
+	res, err := s.db.ExecContext(ctx, `
+		UPDATE task SET deleted_at = NULL, updated_at = ?
+		WHERE id = ? AND user_id = ? AND deleted_at IS NOT NULL AND deleted_at >= ?`,
+		store.Timestamp(now), id, userID, store.RetentionCutoff(now))
+	if err != nil {
+		return err
+	}
+	return requireAffected(res, ErrTaskNotFound)
+}
+
+// PurgeDeletedTasks permanently removes tasks that were soft-deleted more
+// than 30 days before now (rule Q7). It returns how many were removed.
+func (s *Store) PurgeDeletedTasks(ctx context.Context, now time.Time) (int64, error) {
+	res, err := s.db.ExecContext(ctx,
+		`DELETE FROM task WHERE deleted_at IS NOT NULL AND deleted_at < ?`, store.RetentionCutoff(now))
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
+}

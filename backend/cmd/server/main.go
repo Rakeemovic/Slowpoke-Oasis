@@ -23,6 +23,7 @@ import (
 	"github.com/Rakeemovic/slowpoke-oasis/backend/internal/auth"
 	"github.com/Rakeemovic/slowpoke-oasis/backend/internal/ledger"
 	"github.com/Rakeemovic/slowpoke-oasis/backend/internal/store"
+	"github.com/Rakeemovic/slowpoke-oasis/backend/internal/tasks"
 	"github.com/Rakeemovic/slowpoke-oasis/backend/internal/web"
 )
 
@@ -78,13 +79,14 @@ func run() error {
 	defer db.Close()
 
 	ledgers := ledger.New(db)
+	taskStore := tasks.New(db)
 	accounts := auth.New(db)
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
 	backupDir := os.Getenv("BACKUP_DIR")
-	go runMaintenance(ctx, ledgers, accounts, func(now time.Time) { backupDaily(ctx, db, backupDir, now) })
+	go runMaintenance(ctx, ledgers, taskStore, accounts, func(now time.Time) { backupDaily(ctx, db, backupDir, now) })
 
 	// Only the web build of the frontend needs CORS; native apps work without it.
 	corsOrigins := api.ParseOrigins(os.Getenv("CORS_ORIGINS"))
@@ -92,7 +94,7 @@ func run() error {
 		log.Printf("CORS allowed for %v", corsOrigins)
 	}
 
-	server := api.NewServer(ledgers, accounts)
+	server := api.NewServer(ledgers, taskStore, accounts)
 	if !registrationOpen {
 		server.CloseRegistration()
 		log.Printf("registration is closed")
@@ -140,29 +142,36 @@ func run() error {
 
 // runMaintenance removes expired data and then backs up the rest, once right
 // away and then at every cleanupInterval, until ctx is cancelled.
-func runMaintenance(ctx context.Context, ledgers *ledger.Store, accounts *auth.Service, backup func(time.Time)) {
+func runMaintenance(ctx context.Context, ledgers *ledger.Store, taskStore *tasks.Store, accounts *auth.Service, backup func(time.Time)) {
 	ticker := time.NewTicker(cleanupInterval)
 	defer ticker.Stop()
 
 	for {
-		if n, err := ledgers.PurgeDeletedTransactions(ctx, time.Now()); err != nil {
-			log.Printf("purge deleted transactions: %v", err)
-		} else if n > 0 {
-			log.Printf("purged %d deleted transactions", n)
-		}
-		if n, err := accounts.PurgeExpired(ctx); err != nil {
-			log.Printf("purge expired sessions: %v", err)
-		} else if n > 0 {
-			log.Printf("purged %d expired sessions", n)
-		}
+		now := time.Now()
+		purge(ctx, "deleted transactions", func(ctx context.Context) (int64, error) {
+			return ledgers.PurgeDeletedTransactions(ctx, now)
+		})
+		purge(ctx, "deleted tasks", func(ctx context.Context) (int64, error) {
+			return taskStore.PurgeDeletedTasks(ctx, now)
+		})
+		purge(ctx, "expired sessions", accounts.PurgeExpired)
 
-		backup(time.Now())
+		backup(now)
 
 		select {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
 		}
+	}
+}
+
+// purge runs one cleanup step and logs what it removed or why it failed.
+func purge(ctx context.Context, what string, remove func(context.Context) (int64, error)) {
+	if n, err := remove(ctx); err != nil {
+		log.Printf("purge %s: %v", what, err)
+	} else if n > 0 {
+		log.Printf("purged %d %s", n, what)
 	}
 }
 

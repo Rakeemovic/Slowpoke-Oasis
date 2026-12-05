@@ -6,6 +6,7 @@ import (
 	"net/http"
 
 	"github.com/Rakeemovic/slowpoke-oasis/backend/internal/ledger"
+	"github.com/Rakeemovic/slowpoke-oasis/backend/internal/tasks"
 )
 
 // requireUser returns the ID of the logged-in user, or writes the error and
@@ -182,7 +183,7 @@ func (s *Server) deleteAccount(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSON(w, r, &req) {
 		return
 	}
-	if err := s.accounts.DeleteAccount(r.Context(), userID, req.Password, ledger.RemoveUserData); err != nil {
+	if err := s.accounts.DeleteAccount(r.Context(), userID, req.Password, removeUserData); err != nil {
 		fail(w, err)
 		return
 	}
@@ -190,10 +191,24 @@ func (s *Server) deleteAccount(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// createStarterData gives a new account its personal ledger (rule L6). It runs
-// inside the registration transaction.
+// createStarterData gives a new account its personal ledger (rule L6) and the
+// default task categories (rule Q9). It runs inside the registration transaction.
 func (s *Server) createStarterData(ctx context.Context, tx *sql.Tx, userID string) error {
-	return ledger.CreateStarterLedger(ctx, tx, userID, s.now())
+	now := s.now()
+	if err := ledger.CreateStarterLedger(ctx, tx, userID, now); err != nil {
+		return err
+	}
+	return tasks.CreateStarterCategories(ctx, tx, userID, now)
+}
+
+// removeUserData removes everything an account owns when it is deleted: its
+// ledger data (rule X12) and its tasks (rule Q11). It runs in the deletion
+// transaction.
+func removeUserData(ctx context.Context, tx *sql.Tx, userID string) error {
+	if err := ledger.RemoveUserData(ctx, tx, userID); err != nil {
+		return err
+	}
+	return tasks.RemoveUserData(ctx, tx, userID)
 }
 
 // meResponse describes the signed-in user. PersonalLedgerID is null for

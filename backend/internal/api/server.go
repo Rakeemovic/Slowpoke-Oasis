@@ -11,6 +11,7 @@ import (
 
 	"github.com/Rakeemovic/slowpoke-oasis/backend/internal/auth"
 	"github.com/Rakeemovic/slowpoke-oasis/backend/internal/ledger"
+	"github.com/Rakeemovic/slowpoke-oasis/backend/internal/tasks"
 )
 
 const maxBodyBytes = 1 << 20 // 1 MiB
@@ -18,6 +19,7 @@ const maxBodyBytes = 1 << 20 // 1 MiB
 // Server holds the dependencies of the HTTP handlers.
 type Server struct {
 	store    *ledger.Store
+	tasks    *tasks.Store
 	accounts *auth.Service
 	now      func() time.Time
 	// insecureCookies drops the Secure flag from the session cookie. The zero
@@ -29,8 +31,8 @@ type Server struct {
 }
 
 // NewServer returns a Server that uses the given stores.
-func NewServer(store *ledger.Store, accounts *auth.Service) *Server {
-	return &Server{store: store, accounts: accounts, now: time.Now}
+func NewServer(store *ledger.Store, tasks *tasks.Store, accounts *auth.Service) *Server {
+	return &Server{store: store, tasks: tasks, accounts: accounts, now: time.Now}
 }
 
 // AllowInsecureCookies sends the session cookie without the Secure flag, so
@@ -59,6 +61,20 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("DELETE /auth/account", s.deleteAccount)
 	mux.HandleFunc("GET /me", s.me)
 	mux.HandleFunc("PUT /me/review-weekday", s.setReviewWeekday)
+
+	// Personal tasks (rules Q1-Q11).
+	mux.HandleFunc("GET /me/tasks", s.listTasks)
+	mux.HandleFunc("POST /me/tasks", s.createTask)
+	mux.HandleFunc("GET /me/tasks/deleted", s.listDeletedTasks)
+	mux.HandleFunc("GET /me/tasks/{task}", s.getTask)
+	mux.HandleFunc("PATCH /me/tasks/{task}", s.updateTask)
+	mux.HandleFunc("DELETE /me/tasks/{task}", s.deleteTask)
+	mux.HandleFunc("POST /me/tasks/{task}/complete", s.completeTask)
+	mux.HandleFunc("POST /me/tasks/{task}/reopen", s.reopenTask)
+	mux.HandleFunc("POST /me/tasks/{task}/restore", s.restoreTask)
+	mux.HandleFunc("GET /me/task-categories", s.listTaskCategories)
+	mux.HandleFunc("POST /me/task-categories", s.createTaskCategory)
+	mux.HandleFunc("PATCH /me/task-categories/{category}", s.updateTaskCategory)
 
 	// Households
 	mux.HandleFunc("POST /households", s.createHousehold)

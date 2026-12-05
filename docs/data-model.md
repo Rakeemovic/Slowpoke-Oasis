@@ -79,6 +79,11 @@ A pot groups planned amounts and collects transactions.
 ### Weekly reviews
 - `weekly_review`: ledger_id, user_id, covered_from, covered_until, completed_at (primary key: ledger_id, user_id, covered_until). One row per completed review of a member about a ledger; it only records which days are done (rules W1 to W3). What a review shows is calculated, never stored.
 
+### Tasks
+- `task_category`: id, user_id, name, attribute (`strength`, `dexterity`, `constitution`, `intelligence`, `wisdom`, `charisma` or empty), archived, created_at. Each user has their own; new users start with 19 defaults (rules Q8, Q9).
+- `task`: id, user_id, title, note, points (size 1, 2, 3, 5, 8, 13 = XS to XXL, or empty), category_id, due_on, is_courage, done_at, created_at, updated_at, deleted_at. A personal task of one user ("quest" in game mode); `done_at` is empty while it is open, `deleted_at` marks the soft delete (rules Q1 to Q7, Q10).
+- A task's category must belong to the same user (composite foreign key on `(user_id, category_id)`). Both tables are removed with the account (rule Q11).
+
 ## Calculations
 
 - **Period of a monthly pot:** starts on `payday_day` of a month and ends the day before `payday_day` of the next month. If the day does not exist in a month (for example the 30th in February), the last day of the month is used.
@@ -94,4 +99,4 @@ A pot groups planned amounts and collects transactions.
 ## Deferred
 
 - Tracking savings rates for stocks or ETFs. Price histories will not be tracked, and the approach is still open.
-- Gamification and rewards.
+- Gamification and rewards: coins, XP and attributes of tasks (issues #61, #62).
