@@ -543,3 +543,48 @@ export type WeeklyReview =
       /** The own expenses of the covered days in categories with the purpose want. */
       wants: Transaction[];
     };
+
+/** A personal task ("quest"). Optional fields are left out when not set. */
+export interface Task {
+  id: string;
+  title: string;
+  note?: string;
+  /** The size as points: 1, 2, 3, 5, 8 or 13 (XS to XXL). Left out when not set. */
+  points?: number;
+  category_id?: string;
+  due_on?: string;
+  is_courage: boolean;
+  /** The day the task is on Today, as YYYY-MM-DD. */
+  focus_date?: string;
+  /** null while the task is open. */
+  done_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface NewTask {
+  title: string;
+  note?: string;
+  points?: number;
+  category_id?: string;
+  due_on?: string;
+  is_courage?: boolean;
+}
+
+/** Fields left out stay unchanged; "" or 0 removes an optional value. */
+export type TaskChange = Partial<{
+  title: string;
+  note: string;
+  points: number;
+  category_id: string;
+  due_on: string;
+  is_courage: boolean;
+}>;
+
+export interface TaskCategory {
+  id: string;
+  name: string;
+  attribute?: string;
+  archived: boolean;
+  task_count: number;
+}

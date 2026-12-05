@@ -1,0 +1,24 @@
+import { Stack, Tabs } from "expo-router";
+
+import { HeaderActions } from "@/components/header-actions";
+import { ModulePills } from "@/components/module-pills";
+import { useLexicon } from "@/lib/lexicon";
+
+/**
+ * The Quests module. Its parts are pills at the top like in Money; for now
+ * there is the backlog, Today follows before it (#54). Opening a quest to
+ * edit it goes on top with a back button.
+ */
+export default function QuestsLayout() {
+  const { t } = useLexicon();
+  return (
+    <>
+      <Stack.Screen options={{ title: t("quests"), headerRight: () => <HeaderActions /> }} />
+      <Tabs
+        tabBar={(props) => <ModulePills module="quests" {...props} />}
+        screenOptions={{ headerShown: false, tabBarPosition: "top" }}>
+        <Tabs.Screen name="index" options={{ title: "Backlog" }} />
+      </Tabs>
+    </>
+  );
+}

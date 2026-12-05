@@ -12,6 +12,7 @@ import type {
   NewLedgerTransfer,
   NewPot,
   NewPotTransfer,
+  NewTask,
   NewTransaction,
   Occurrence,
   PlanScope,
@@ -27,6 +28,9 @@ import type {
   SafeToSpend,
   SavingsGoal,
   SearchResult,
+  Task,
+  TaskCategory,
+  TaskChange,
   Transaction,
   TransactionChange,
   WeeklyReview,
@@ -238,6 +242,31 @@ function recurringPath(ledgerId: string): string {
 
 export const transfers = {
   create: (transfer: NewLedgerTransfer) => request<{ out_id: string; in_id: string }>("POST", "/transfers", transfer),
+};
+
+// Personal tasks ("quests"). date is the app's local today: it decides what
+// counts as being on Today (rules Q13, Q14).
+export const tasks = {
+  /** Open tasks first (newest first), then done ones (finished last first). */
+  list: (limit: number, offset: number) => request<Task[]>("GET", `/me/tasks?limit=${limit}&offset=${offset}`),
+
+  get: (taskId: string) => request<Task>("GET", `/me/tasks/${enc(taskId)}`),
+
+  /** Only the title is required; the task lands in the backlog. */
+  create: (task: NewTask) => request<{ id: string }>("POST", "/me/tasks", task),
+
+  update: (taskId: string, change: TaskChange, date: string) =>
+    request<void>("PATCH", `/me/tasks/${enc(taskId)}?date=${enc(date)}`, change),
+
+  /** Moves the task to the recycle bin for 30 days. */
+  remove: (taskId: string) => request<void>("DELETE", `/me/tasks/${enc(taskId)}`),
+
+  complete: (taskId: string) => request<void>("POST", `/me/tasks/${enc(taskId)}/complete`),
+
+  reopen: (taskId: string, date: string) => request<void>("POST", `/me/tasks/${enc(taskId)}/reopen?date=${enc(date)}`),
+
+  /** Archived categories are included. */
+  categories: () => request<TaskCategory[]>("GET", "/me/task-categories"),
 };
 
 // IDs come from the API, but encoding keeps a malformed one from changing the path.
