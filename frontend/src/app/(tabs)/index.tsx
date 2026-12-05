@@ -1,20 +1,18 @@
-import { Link, Stack } from "expo-router";
-import { CircleUser, LogOut, Users, Wallet } from "lucide-react-native";
+import { Tabs } from "expo-router";
+import { Users, Wallet } from "lucide-react-native";
 import { useState } from "react";
 import { toast } from "sonner-native";
 
 import { households } from "@/api/endpoints";
-import { useAuth } from "@/auth/auth-context";
 import { EmptyState } from "@/components/empty-state";
 import { ErrorMessage } from "@/components/error-message";
 import { FormField } from "@/components/form-field";
-import { HeaderActions, HeaderIconButton } from "@/components/header-actions";
+import { HeaderActions } from "@/components/header-actions";
 import { LedgerBalance } from "@/components/ledger-balance";
 import { ListRow, ListSection } from "@/components/list";
 import { Screen } from "@/components/screen";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { Icon } from "@/components/ui/icon";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Text } from "@/components/ui/text";
 import { useLoader } from "@/hooks/use-loader";
@@ -22,8 +20,8 @@ import { errorMessage } from "@/lib/errors";
 import { hueFor, MAIN_HUE } from "@/lib/hues";
 import { loadMyLedgers, type LedgerSummary } from "@/lib/ledgers";
 
-export default function OverviewScreen() {
-  const { signOut } = useAuth();
+/** Home: the ledgers for now; it becomes the hub with the module tiles (#108). */
+export default function HomeScreen() {
   // loadMyLedgers is defined outside the component, so it is stable without useCallback.
   const { data, error, loading, reload } = useLoader(loadMyLedgers);
   const personal = data?.filter((l) => l.kind === "personal") ?? [];
@@ -31,20 +29,7 @@ export default function OverviewScreen() {
 
   return (
     <Screen>
-      <Stack.Screen
-        options={{
-          headerRight: () => (
-            <HeaderActions>
-              <Link href="/account" asChild>
-                <Button variant="ghost" size="icon" aria-label="Account">
-                  <Icon as={CircleUser} size={20} />
-                </Button>
-              </Link>
-              <HeaderIconButton icon={LogOut} label="Sign out" onPress={signOut} />
-            </HeaderActions>
-          ),
-        }}
-      />
+      <Tabs.Screen options={{ headerRight: () => <HeaderActions /> }} />
       {loading && !data && <Skeleton className="h-24 w-full rounded-2xl" />}
       <ErrorMessage message={error} onRetry={reload} />
       {personal.length > 0 && (

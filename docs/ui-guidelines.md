@@ -57,6 +57,14 @@ Interface Guidelines, Material Design 3, Nielsen's usability heuristics and
 
 ## Navigation
 
+The signed-in app has one bottom bar: **Home · Lists · + · Search · Me**
+(`src/app/(tabs)/`). "+" is not a tab but a raised button that opens the
+capture sheet (`CaptureSheet`), the one place to add something new. "Me"
+holds the account settings and signing out. Screens of a module (a ledger,
+a form) open on top of the bar with a back button. On the web, tabs that are
+not open stay in the page as `inert`; their content hides itself through
+`Screen`, and their header is not shown (`showsHeader`).
+
 A ledger has four tabs: **Overview** (balance, safe to spend, quick actions,
 due payments, bookings), **Budget**, **Pots** and **More** (transfer, move,
 reconcile, recurring payments, categories, members, deleted bookings).

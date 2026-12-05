@@ -1,6 +1,7 @@
 import { useState } from "react";
 
 import { auth } from "@/api/endpoints";
+import { useAuth } from "@/auth/auth-context";
 import { ErrorMessage } from "@/components/error-message";
 import { FormField } from "@/components/form-field";
 import { GameTermsCard } from "@/components/game-terms-card";
@@ -11,8 +12,9 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Text } from "@/components/ui/text";
 import { errorMessage } from "@/lib/errors";
 
-/** Account settings: the day of the weekly review, the wording and the password. */
-export default function AccountScreen() {
+/** Everything about the signed-in person: the weekly review day, the wording, the password and signing out. */
+export default function MeScreen() {
+  const { signOut } = useAuth();
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [error, setError] = useState<string>();
@@ -67,6 +69,9 @@ export default function AccountScreen() {
           </Button>
         </CardContent>
       </Card>
+      <Button variant="outline" onPress={signOut}>
+        <Text>Sign out</Text>
+      </Button>
     </Screen>
   );
 }

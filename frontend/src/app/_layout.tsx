@@ -71,8 +71,8 @@ function RootNavigator() {
           <Stack.Screen name="recover" options={{ title: "Reset password" }} />
         </Stack.Protected>
         <Stack.Protected guard={signedIn} redirectTo="/sign-in">
-          <Stack.Screen name="index" options={{ title: "Overview" }} />
-          <Stack.Screen name="account" options={{ title: "Account" }} />
+          {/* The bottom bar brings its own headers. */}
+          <Stack.Screen name="(tabs)" options={{ headerShown: false, title: "Home" }} />
           <Stack.Screen name="ledgers/[ledgerId]/(tabs)" options={{ title: "Ledger" }} />
           <Stack.Screen name="ledgers/[ledgerId]/new" options={{ title: "New transaction" }} />
           <Stack.Screen name="ledgers/[ledgerId]/transfer" options={{ title: "Transfer" }} />

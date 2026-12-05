@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { PASSWORD, expectOverview, ledgerCard, recoveryCode, register, signIn, uniqueUsername } from "./helpers";
+import { expectOverview, ledgerCard, openMe, PASSWORD, recoveryCode, register, signIn, signOut, uniqueUsername } from "./helpers";
 
 test("a new account starts with an empty personal ledger", async ({ page }) => {
   await register(page, uniqueUsername("acc"));
@@ -17,7 +17,7 @@ test("the session survives a reload and ends on sign out", async ({ page }) => {
   await page.reload();
   await expectOverview(page);
 
-  await page.getByRole("button", { name: "Sign out" }).click();
+  await signOut(page);
   await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
 
   // Signed out means signed out, also after a reload.
@@ -31,7 +31,7 @@ test("the session survives a reload and ends on sign out", async ({ page }) => {
 test("a wrong password shows an error and keeps the user signed out", async ({ page }) => {
   const username = uniqueUsername("acc");
   await register(page, username);
-  await page.getByRole("button", { name: "Sign out" }).click();
+  await signOut(page);
 
   await signIn(page, username, `${PASSWORD}!`);
   await expect(page.getByText("wrong username or password")).toBeVisible();
@@ -41,7 +41,7 @@ test("a wrong password shows an error and keeps the user signed out", async ({ p
 test("a forgotten password can be reset with the recovery code", async ({ page }) => {
   const username = uniqueUsername("acc");
   const code = await register(page, username);
-  await page.getByRole("button", { name: "Sign out" }).click();
+  await signOut(page);
   await expect(page.getByRole("link", { name: "Forgot your password?" })).toBeVisible();
 
   // Opened directly, so the hidden sign-in screen does not add a second "Username" field.
@@ -60,7 +60,7 @@ test("a forgotten password can be reset with the recovery code", async ({ page }
   await page.getByRole("button", { name: "I have saved it, sign in" }).click();
   await expectOverview(page);
 
-  await page.getByRole("button", { name: "Sign out" }).click();
+  await signOut(page);
   await signIn(page, username, "brand new password");
   await expectOverview(page);
 });
@@ -69,14 +69,14 @@ test("a signed-in user can change the password", async ({ page }) => {
   const username = uniqueUsername("acc");
   await register(page, username);
 
-  await page.getByRole("link", { name: "Account", exact: true }).click();
+  await openMe(page);
   await page.getByLabel("Current password").fill(PASSWORD);
   await page.getByLabel("New password").fill("brand new password");
   await page.getByRole("button", { name: "Change password" }).click();
   await expect(page.getByText("Password changed.", { exact: false })).toBeVisible();
 
   await page.goto("/");
-  await page.getByRole("button", { name: "Sign out" }).click();
+  await signOut(page);
   await signIn(page, username, "brand new password");
   await expectOverview(page);
 });
@@ -98,7 +98,7 @@ test("the recovery code can be copied to the clipboard", async ({ page, context 
 
 test("game terms can be switched off on this device", async ({ page }) => {
   await register(page, uniqueUsername("acc"));
-  await page.getByRole("link", { name: "Account", exact: true }).click();
+  await openMe(page);
 
   const gameTerms = page.getByRole("switch", { name: "Game terms" });
   await expect(gameTerms).toBeChecked();

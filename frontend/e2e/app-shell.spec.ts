@@ -1,0 +1,41 @@
+import { expect, test } from "@playwright/test";
+
+import { expectOverview, openLedger, register, uniqueUsername } from "./helpers";
+
+test("the bottom bar leads to home, lists, search and me", async ({ page }) => {
+  await register(page, uniqueUsername("shell"));
+
+  await page.getByRole("tab", { name: "Lists", exact: true }).click();
+  await expect(page.getByText("All your lists in one place")).toBeVisible();
+
+  await page.getByRole("tab", { name: "Search", exact: true }).click();
+  await expect(page.getByText("Search is coming")).toBeVisible();
+
+  await page.getByRole("tab", { name: "Me", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
+
+  await page.getByRole("tab", { name: "Home", exact: true }).click();
+  await expectOverview(page);
+});
+
+test("the + opens the capture sheet, which closes again", async ({ page }) => {
+  await register(page, uniqueUsername("shell"));
+
+  await page.getByRole("button", { name: "Add", exact: true }).click();
+  const sheet = page.getByRole("dialog", { name: "Add" });
+  await expect(sheet.getByText("Coming soon")).toBeVisible();
+
+  await sheet.getByRole("button", { name: "Close" }).click();
+  await expect(sheet).toBeHidden();
+  await expectOverview(page);
+});
+
+test("a ledger opens on top of the bar, and back leads home", async ({ page }) => {
+  await register(page, uniqueUsername("shell"));
+  await openLedger(page, "Personal");
+  await expect(page.getByRole("tab", { name: "Me", exact: true })).toBeHidden();
+
+  await page.goBack();
+  await expectOverview(page);
+  await expect(page.getByRole("tab", { name: "Me", exact: true })).toBeVisible();
+});
