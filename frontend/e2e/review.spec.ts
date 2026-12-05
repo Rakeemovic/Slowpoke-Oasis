@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import { fillBooking, openLedger, register, uniqueUsername } from "./helpers";
+import { fillBooking, openLedger, openMe, register, uniqueUsername } from "./helpers";
 
 /** Yesterday as YYYY-MM-DD in local time: a review covers the days up to yesterday. */
 function yesterday(): string {
@@ -72,7 +72,7 @@ test("the review names categories over plan and leads to the budget", async ({ p
 
 test("the review day is chosen under account", async ({ page }) => {
   await register(page, uniqueUsername("review"));
-  await page.getByRole("link", { name: "Account", exact: true }).click();
+  await openMe(page);
   const friday = page.getByRole("button", { name: "Friday", exact: true });
   await expect(page.getByRole("button", { name: "Monday", exact: true })).toHaveAttribute("aria-selected", "true");
   await friday.click();

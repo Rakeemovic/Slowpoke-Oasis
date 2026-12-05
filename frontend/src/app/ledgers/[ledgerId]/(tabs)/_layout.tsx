@@ -1,10 +1,10 @@
 import { Stack, Tabs, useLocalSearchParams } from "expo-router";
-import { ChartPie, Ellipsis, House, PiggyBank, type LucideIcon } from "lucide-react-native";
+import { ChartPie, Ellipsis, House, PiggyBank } from "lucide-react-native";
 import { useColorScheme } from "nativewind";
 import { useMemo } from "react";
-import { Platform, type ColorValue } from "react-native";
 
 import { HeaderActions } from "@/components/header-actions";
+import { tabBarOptions, tabIcon } from "@/components/tab-bar";
 import { useLoader } from "@/hooks/use-loader";
 import { LedgerProvider, type OpenLedger } from "@/lib/ledger-context";
 import { loadMyLedgers } from "@/lib/ledgers";
@@ -38,19 +38,7 @@ export default function LedgerTabsLayout() {
   return (
     <LedgerProvider value={ledger}>
       <Stack.Screen options={{ title: ledger.name, headerRight: () => <HeaderActions /> }} />
-      <Tabs
-        screenOptions={{
-          headerShown: false,
-          tabBarActiveTintColor: theme.primary,
-          tabBarInactiveTintColor: theme.mutedForeground,
-          tabBarStyle: {
-            backgroundColor: theme.card,
-            borderTopColor: theme.border,
-            // On the web there is no safe area below the bar, so it gets room of its own.
-            ...Platform.select({ web: { height: 64, paddingTop: 6, paddingBottom: 8 } }),
-          },
-          tabBarLabelStyle: { fontSize: 12, fontWeight: "600" },
-        }}>
+      <Tabs screenOptions={{ ...tabBarOptions(theme), headerShown: false }}>
         <Tabs.Screen name="index" options={{ title: "Overview", tabBarIcon: tabIcon(House) }} />
         <Tabs.Screen name="budget" options={{ title: "Budget", tabBarIcon: tabIcon(ChartPie) }} />
         <Tabs.Screen name="pots" options={{ title: "Pots", tabBarIcon: tabIcon(PiggyBank) }} />
@@ -58,11 +46,4 @@ export default function LedgerTabsLayout() {
       </Tabs>
     </LedgerProvider>
   );
-}
-
-function tabIcon(IconComponent: LucideIcon) {
-  function TabIcon({ color, focused }: { color: ColorValue; focused: boolean }) {
-    return <IconComponent color={String(color)} size={22} strokeWidth={focused ? 2.4 : 2} />;
-  }
-  return TabIcon;
 }

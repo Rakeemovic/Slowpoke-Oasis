@@ -77,6 +77,16 @@ export async function signIn(page: Page, username: string, password = PASSWORD):
   await page.getByRole("button", { name: "Sign in" }).click();
 }
 
+/** Opens "Me" in the bottom bar: account settings and signing out. */
+export async function openMe(page: Page): Promise<void> {
+  await page.getByRole("tab", { name: "Me", exact: true }).click();
+}
+
+export async function signOut(page: Page): Promise<void> {
+  await openMe(page);
+  await page.getByRole("button", { name: "Sign out" }).click();
+}
+
 export async function expectOverview(page: Page): Promise<void> {
   await expect(page.getByText("Households", { exact: true })).toBeVisible();
 }
