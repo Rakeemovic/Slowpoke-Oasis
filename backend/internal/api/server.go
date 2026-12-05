@@ -100,6 +100,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /ledgers/{ledger}/transactions/deleted", s.listDeletedTransactions)
 	mux.HandleFunc("POST /ledgers/{ledger}/transactions/{id}/restore", s.restoreTransaction)
 	mux.HandleFunc("POST /transfers", s.createLinkedTransfer)
+	mux.HandleFunc("GET /transactions/search", s.searchTransactions)
 
 	// Reports
 	mux.HandleFunc("GET /ledgers/{ledger}/budget", s.budget)
