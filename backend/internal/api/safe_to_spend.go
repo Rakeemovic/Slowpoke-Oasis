@@ -6,7 +6,9 @@ import "net/http"
 // show where the money goes (rule L8). Its fields match ledger.SafeToSpend.
 type safeToSpendResponse struct {
 	AsOf              string `json:"as_of"`
+	PeriodStart       string `json:"period_start"`
 	PeriodEnd         string `json:"period_end"`
+	PeriodDays        int    `json:"period_days"`
 	DaysLeft          int    `json:"days_left"`
 	MainPotCents      int64  `json:"main_pot_cents"`
 	RecurringCents    int64  `json:"recurring_cents"`

@@ -48,8 +48,8 @@ Interface Guidelines, Material Design 3, Nielsen's usability heuristics and
   "New category" in the booking form), rarely used screens sit under the
   "More" pill.
 - **Motion explains, never decorates.** Only the large balance counts up
-  (`NumberTicker`), lists fade in (`BlurFade`) and goal rings fill
-  (`CircularProgress`). In a `Segmented` control one indicator slides to the
+  (`NumberTicker`), lists fade in (`BlurFade`) and rings fill
+  (`CircularProgress`: budget spent, days left in the pay period). In a `Segmented` control one indicator slides to the
   chosen option, and content that depends on it (`SegmentContent`) fades in.
   All of it is skipped when the system asks for reduced motion. Note: an
   `Animated.View` ignores NativeWind classes once it has an animated style or
@@ -78,6 +78,10 @@ safe to spend, quick actions, due payments, bookings), **Budget**, **Pots**
 and **More** (transfer, move, reconcile, recurring payments, categories,
 members, deleted bookings). The pills drive a Tabs navigator, so each part
 keeps its place when switching.
+
+The Overview's balance card shows the estimated account balance large in
+the text colour; below a divider, safe to spend per day in the Money colour,
+the amount until the end of the period, and a ring with the days left.
 
 Money opens straight into a ledger: the one used last on this device, else
 the personal ledger. Above the pills, the ledger's name is a button

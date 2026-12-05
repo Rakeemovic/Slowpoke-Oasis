@@ -40,7 +40,7 @@ func TestSafeToSpendDeductsPaymentsRatesAndBudget(t *testing.T) {
 
 	got := safeToSpendOn(t, s, today)
 	want := SafeToSpend{
-		AsOf: today, PeriodEnd: "2026-11-30", DaysLeft: 15,
+		AsOf: today, PeriodStart: "2026-11-01", PeriodEnd: "2026-11-30", PeriodDays: 30, DaysLeft: 15,
 		MainPotCents:   188750,                   // 2000 − 12.50 − 100
 		RecurringCents: 80000, RecurringCount: 1, // the insurance is paid from its reserve
 		ReserveRatesCents: 20000,
@@ -68,6 +68,9 @@ func TestSafeToSpendCountsOverduePaymentsOfTheMainPotOnly(t *testing.T) {
 	}
 	if got.DaysLeft != 11 || got.PeriodEnd != "2026-12-31" {
 		t.Errorf("days left %d until %s, want 11 until 2026-12-31", got.DaysLeft, got.PeriodEnd)
+	}
+	if got.PeriodDays != 31 || got.PeriodStart != "2026-12-01" {
+		t.Errorf("period %s with %d days, want 2026-12-01 with 31", got.PeriodStart, got.PeriodDays)
 	}
 	// Over-planned: the amount is negative and there is nothing per day.
 	if got.AmountCents != -160000 || got.PerDayCents != 0 {

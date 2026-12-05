@@ -41,6 +41,8 @@ test("safe to spend deducts open payments and the rest of the budget", async ({ 
   await expect(safeToSpend(page)).toContainText(euros("500,00"));
   await expect(safeToSpend(page)).toContainText(euros(plainEuros(Math.floor(50000 / daysLeftInMonth()))));
   await expect(safeToSpend(page)).toContainText("per day");
+  // The ring shows the days left; screen readers hear them in the name.
+  await expect(safeToSpend(page)).toHaveAccessibleName(new RegExp(`, ${daysLeftInMonth()} of \\d+ days left in the pay period$`));
 
   await safeToSpend(page).click();
   const breakdown = page.getByLabel("Safe to spend breakdown").filter({ visible: true });
