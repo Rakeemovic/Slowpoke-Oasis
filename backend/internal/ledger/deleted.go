@@ -9,13 +9,11 @@ import (
 )
 
 // retentionDays is how long soft-deleted transactions stay in the database (rule X10).
-const retentionDays = 30
+const retentionDays = store.RetentionDays
 
 // retentionCutoff returns the timestamp before which soft-deleted transactions
 // are no longer kept.
-func retentionCutoff(now time.Time) string {
-	return timestamp(now.AddDate(0, 0, -retentionDays))
-}
+func retentionCutoff(now time.Time) string { return store.RetentionCutoff(now) }
 
 // DeletedTransaction is a soft-deleted transaction that can still be restored.
 // The household sees who booked and who deleted it (rules X13, X18).

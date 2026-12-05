@@ -3,14 +3,14 @@ package ledger
 
 import (
 	"context"
-	"crypto/rand"
 	"database/sql"
-	"encoding/hex"
 	"time"
+
+	"github.com/Rakeemovic/slowpoke-oasis/backend/internal/store"
 )
 
 // dateLayout is the format of all calendar dates: YYYY-MM-DD.
-const dateLayout = "2006-01-02"
+const dateLayout = store.DateLayout
 
 // Store persists ledger data.
 type Store struct {
@@ -76,31 +76,16 @@ func queryIDs(ctx context.Context, q queryer, query string, args ...any) ([]stri
 }
 
 // newID returns a random 128-bit identifier as hex.
-func newID() string {
-	b := make([]byte, 16)
-	rand.Read(b) // never fails: crypto/rand aborts the program instead
-	return hex.EncodeToString(b)
-}
+func newID() string { return store.NewID() }
 
-// timestamp formats a point in time the way it is stored: RFC 3339 in UTC.
-// All stored timestamps share this format, so string order is time order.
-func timestamp(t time.Time) string {
-	return t.UTC().Format(time.RFC3339)
-}
+// timestamp formats a point in time the way it is stored (see store.Timestamp).
+func timestamp(t time.Time) string { return store.Timestamp(t) }
 
 // validDate reports whether s is a calendar date in the format YYYY-MM-DD.
-func validDate(s string) bool {
-	_, err := time.Parse(dateLayout, s)
-	return err == nil
-}
+func validDate(s string) bool { return store.ValidDate(s) }
 
 // nullIfEmpty maps an empty string to SQL NULL.
-func nullIfEmpty(s string) any {
-	if s == "" {
-		return nil
-	}
-	return s
-}
+func nullIfEmpty(s string) any { return store.NullIfEmpty(s) }
 
 // nullIfZero maps 0 to SQL NULL, used for optional amounts.
 func nullIfZero(v int64) any {

@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"errors"
 	"time"
+
+	"github.com/Rakeemovic/slowpoke-oasis/backend/internal/store"
 )
 
 // Errors for reading and deleting transactions.
@@ -119,14 +121,8 @@ func (s *Store) ListTransactions(ctx context.Context, f ListFilter) ([]Transacti
 	return out, rows.Err()
 }
 
-// pageClause returns the LIMIT/OFFSET part of a list query and its arguments.
-// A limit of 0 means "everything", so there is no clause.
-func pageClause(limit, offset int) (string, []any) {
-	if limit <= 0 {
-		return "", nil
-	}
-	return ` LIMIT ? OFFSET ?`, []any{limit, offset}
-}
+// pageClause returns the LIMIT/OFFSET part of a list query (see store.PageClause).
+func pageClause(limit, offset int) (string, []any) { return store.PageClause(limit, offset) }
 
 // GetTransaction returns one non-deleted transaction of a ledger, or
 // ErrTransactionNotFound.

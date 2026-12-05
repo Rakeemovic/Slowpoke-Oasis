@@ -267,3 +267,34 @@ func TestMainPotMigrationRenamesOnlyUntouchedDefaultPots(t *testing.T) {
 		}
 	}
 }
+
+// Users from before migration 0023 get the default task categories; the
+// placeholder for former household members gets none.
+func TestTaskCategoryMigrationGivesUsersTheDefaults(t *testing.T) {
+	old, path := openSchemaBefore(t, "0023_tasks.sql")
+	if _, err := old.Exec(`INSERT INTO user (id, name, created_at) VALUES ('u1', 'Alice', '2026-01-01T00:00:00Z')`); err != nil {
+		t.Fatal(err)
+	}
+	old.Close()
+
+	db, err := Open(path)
+	if err != nil {
+		t.Fatalf("upgrade: %v", err)
+	}
+	defer db.Close()
+
+	counts := map[string]int{"u1": 19, "former-member": 0}
+	for userID, want := range counts {
+		var got int
+		if err := db.QueryRow(`SELECT count(*) FROM task_category WHERE user_id = ?`, userID).Scan(&got); err != nil {
+			t.Fatal(err)
+		}
+		if got != want {
+			t.Errorf("user %s: %d task categories, want %d", userID, got, want)
+		}
+	}
+	var attribute string
+	if err := db.QueryRow(`SELECT attribute FROM task_category WHERE user_id = 'u1' AND name = 'Reflection'`).Scan(&attribute); err != nil || attribute != "wisdom" {
+		t.Errorf("Reflection: attribute %q, %v; want wisdom", attribute, err)
+	}
+}
