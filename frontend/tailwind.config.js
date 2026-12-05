@@ -27,6 +27,26 @@ module.exports = {
         },
         positive: 'hsl(var(--positive))',
         warning: 'hsl(var(--warning))',
+        money: {
+          DEFAULT: 'hsl(var(--money))',
+          soft: 'hsl(var(--money-soft))',
+          border: 'hsl(var(--money-border))',
+        },
+        quests: {
+          DEFAULT: 'hsl(var(--quests))',
+          soft: 'hsl(var(--quests-soft))',
+          border: 'hsl(var(--quests-border))',
+        },
+        shopping: {
+          DEFAULT: 'hsl(var(--shopping))',
+          soft: 'hsl(var(--shopping-soft))',
+          border: 'hsl(var(--shopping-border))',
+        },
+        gold: {
+          DEFAULT: 'hsl(var(--gold))',
+          soft: 'hsl(var(--gold-soft))',
+          border: 'hsl(var(--gold-border))',
+        },
         muted: {
           DEFAULT: 'hsl(var(--muted))',
           foreground: 'hsl(var(--muted-foreground))',

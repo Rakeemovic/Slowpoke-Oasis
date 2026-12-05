@@ -41,3 +41,29 @@ export function hueFor(id: string | undefined): Hue {
   }
   return HUES[Math.abs(hash) % HUES.length];
 }
+
+/** The app's modules; each wears one fixed colour ("colour = place"). */
+export type AppModule = "money" | "quests" | "shopping" | "oasis";
+
+/** A module's colour: the hue classes plus a border in the same colour. */
+export interface ModuleHue extends Hue {
+  border: string;
+}
+
+// Written out in full so Tailwind finds the classes. The values live in
+// src/global.css and switch with the colour scheme by themselves.
+const MODULE_HUES: Record<AppModule, ModuleHue> = {
+  money: { tile: "bg-money-soft", icon: "text-money", fill: "bg-money", border: "border-money-border" },
+  quests: { tile: "bg-quests-soft", icon: "text-quests", fill: "bg-quests", border: "border-quests-border" },
+  shopping: { tile: "bg-shopping-soft", icon: "text-shopping", fill: "bg-shopping", border: "border-shopping-border" },
+  // The Oasis is where the guild's finds end up, so it wears gold like coins and XP.
+  oasis: { tile: "bg-gold-soft", icon: "text-gold", fill: "bg-gold", border: "border-gold-border" },
+};
+
+/** Gold for coins and XP, wherever they appear. Never used for euros. */
+export const GOLD_HUE: ModuleHue = MODULE_HUES.oasis;
+
+/** The fixed colour of a module, the same in every screen and both schemes. */
+export function moduleHue(module: AppModule): ModuleHue {
+  return MODULE_HUES[module];
+}
