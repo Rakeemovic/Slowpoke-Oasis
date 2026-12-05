@@ -18,6 +18,7 @@ import { useLoader } from "@/hooks/use-loader";
 import { useSearch } from "@/hooks/use-search";
 import { dayHeading } from "@/lib/dates";
 import { loadMyLedgers } from "@/lib/ledgers";
+import { cn } from "@/lib/utils";
 
 /** What a search result needs from its ledger to be shown like in the ledger's own list. */
 interface LedgerContext {
@@ -41,6 +42,7 @@ async function loadLedgerContexts(): Promise<Record<string, LedgerContext>> {
 /** Search across the whole app. For now it finds bookings in all ledgers (rule X23). */
 export default function SearchScreen() {
   const [input, setInput] = useState("");
+  const [focused, setFocused] = useState(false);
   const search = useSearch(input);
   const contexts = useLoader(loadLedgerContexts);
   const field = useRef<ComponentRef<typeof TextInput>>(null);
@@ -64,13 +66,21 @@ export default function SearchScreen() {
   const settled = !search.pending && !search.loading;
   return (
     <Screen>
-      <View className="flex-row items-center gap-2.5 rounded-xl border border-input bg-card px-4">
+      {/* The frame shows where typing goes. Only its colour changes: classes that
+          set CSS variables (ring-*, shadow-*) must not appear only in one state. */}
+      <View
+        className={cn(
+          "flex-row items-center gap-2.5 rounded-xl border bg-card px-4",
+          focused ? "border-ring" : "border-input",
+        )}>
         <Icon as={Search} size={18} className="text-muted-foreground" />
         {/* A plain TextInput: the box around it is the field, with the icon inside. */}
         <TextInput
           ref={field}
           value={input}
           onChangeText={type}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
           aria-label="Search bookings"
           placeholder="Search bookings…"
           autoCapitalize="none"

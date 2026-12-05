@@ -53,6 +53,9 @@ test("the field on Home leads to search, which covers household ledgers", async 
   await expectHome(page);
   await page.getByRole("button", { name: "Search bookings" }).click();
   await expect(searchField(page)).toBeFocused();
+  // The frame around the field takes the ring colour while typing.
+  const frame = page.locator(":has(> input[aria-label='Search bookings'])").filter({ visible: true });
+  await expect(frame).toHaveClass(/border-ring/);
   await page.keyboard.type("soap");
   await expect(result(page, "Household")).toContainText("Search Flat · Today");
 });
