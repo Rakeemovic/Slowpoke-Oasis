@@ -46,7 +46,7 @@ Interface Guidelines, Material Design 3, Nielsen's usability heuristics and
   short toast (`toast.success` from sonner-native) at the top.
 - **Progressive disclosure.** Rarely used inputs appear on request (e.g.
   "New category" in the booking form), rarely used screens sit under the
-  "More" tab.
+  "More" pill.
 - **Motion explains, never decorates.** Only the large balance counts up
   (`NumberTicker`), lists fade in (`BlurFade`) and goal rings fill
   (`CircularProgress`). In a `Segmented` control one indicator slides to the
@@ -71,10 +71,14 @@ the hub stays short and is not a feed. A module that is not built yet opens a
 not open stay in the page as `inert`; their content hides itself through
 `Screen`, and their header is not shown (`showsHeader`).
 
-A ledger has four tabs: **Overview** (balance, safe to spend, quick actions,
-due payments, bookings), **Budget**, **Pots** and **More** (transfer, move,
-reconcile, recurring payments, categories, members, deleted bookings).
-Forms and details open on top of the tabs with a back button.
+Inside a module, its parts are **pills** at the top (`ModulePills`, a
+`Segmented` in the module's colour), never a second tab bar: the bar at the
+bottom belongs to the whole app. A ledger has four: **Overview** (balance,
+safe to spend, quick actions, due payments, bookings), **Budget**, **Pots**
+and **More** (transfer, move, reconcile, recurring payments, categories,
+members, deleted bookings). The pills drive a Tabs navigator, so each part
+keeps its place when switching. Forms and details open on top with a back
+button.
 
 ## Wording
 
