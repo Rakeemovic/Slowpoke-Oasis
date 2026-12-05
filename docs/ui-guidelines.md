@@ -60,8 +60,10 @@ Interface Guidelines, Material Design 3, Nielsen's usability heuristics and
 The signed-in app has one bottom bar: **Home · Lists · + · Search · Me**
 (`src/app/(tabs)/`). "+" is not a tab but a raised button that opens the
 capture sheet (`CaptureSheet`), the one place to add something new. "Me"
-holds the account settings, creating a household and signing out. Screens of a module (a ledger,
-a form) open on top of the bar with a back button.
+holds the account settings, creating a household and signing out. Home is
+a stack (`src/app/(tabs)/(home)/`): the hub and the modules opened from it
+(Money with its ledgers, Quests, …) stay inside the tab, so the bar and "+"
+stay in view. Forms and details open on top of the bar with a back button.
 
 Home is a hub: a search field that leads to Search, and one `ModuleTile` per
 module (Money, Quests, Shopping, Oasis) in the module's colour. A tile may

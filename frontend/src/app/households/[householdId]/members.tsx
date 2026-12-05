@@ -47,10 +47,11 @@ export default function MembersScreen() {
     try {
       await runAction(householdId, pending, me.user_id);
       if (pending.kind === "leave") {
-        // The household is gone for this user, so its screens are too;
-        // Money opens the personal ledger again, as the household is no longer in the list.
+        // The household is gone for this user, so its screens are too: back to
+        // its ledger in the Home tab, which Money then replaces with the
+        // personal ledger, as the household is no longer in the list.
         router.dismissAll();
-        router.push("/money");
+        router.replace("/money");
         return;
       }
       setPending(undefined);

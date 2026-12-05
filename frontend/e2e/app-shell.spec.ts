@@ -30,15 +30,26 @@ test("the + opens the capture sheet, which closes again", async ({ page }) => {
   await expectHome(page);
 });
 
-test("a ledger opens on top of the bar, and back leads home", async ({ page }) => {
+test("a ledger keeps the bar, forms open on top of it, and back leads home", async ({ page }) => {
   await register(page, uniqueUsername("shell"));
   await openLedger(page, "Personal");
-  await expect(page.getByRole("tab", { name: "Me", exact: true })).toBeHidden();
+  const me = page.getByRole("tab", { name: "Me", exact: true });
+  await expect(me).toBeVisible();
+
+  // Forms cover the bar.
+  await page.getByRole("link", { name: "Transfer", exact: true }).click();
+  await expect(me).toBeHidden();
+  await page.goBack();
+  await expect(me).toBeVisible();
 
   // Money replaced itself with the ledger, so one step back is home.
   await page.goBack();
   await expectHome(page);
-  await expect(page.getByRole("tab", { name: "Me", exact: true })).toBeVisible();
+
+  // Home leads back to the hub from deep inside the Home tab, too.
+  await openLedger(page, "Personal");
+  await page.getByRole("tab", { name: "Home", exact: true }).click();
+  await expectHome(page);
 });
 
 test("a ledger switches its parts with pills at the top", async ({ page }) => {

@@ -11,7 +11,7 @@ import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { Toaster } from "sonner-native";
 
 import { AuthProvider, useAuth } from "@/auth/auth-context";
-import { ThemeToggle } from "@/components/theme-toggle";
+import { HEADER_OPTIONS } from "@/components/header-options";
 import { useRefreshOnReturn } from "@/hooks/use-refresh-on-return";
 import { applySavedScheme } from "@/lib/color-scheme";
 import { NAV_THEME, THEME } from "@/lib/theme";
@@ -58,13 +58,7 @@ function RootNavigator() {
     <ThemeProvider value={NAV_THEME[scheme]}>
       <StatusBar style={scheme === "dark" ? "light" : "dark"} />
       <Stack
-        screenOptions={{
-          headerRight: () => <ThemeToggle />,
-          // A flat header in the page colour: the content, not the chrome, stands out.
-          headerShadowVisible: false,
-          headerTitleStyle: { fontFamily: "Nunito_800ExtraBold" },
-          headerBackButtonDisplayMode: "minimal",
-        }}>
+        screenOptions={HEADER_OPTIONS}>
         <Stack.Protected guard={!signedIn} redirectTo="/">
           <Stack.Screen name="sign-in" options={{ title: "Sign in" }} />
           <Stack.Screen name="register" options={{ title: "Create account" }} />
@@ -73,11 +67,6 @@ function RootNavigator() {
         <Stack.Protected guard={signedIn} redirectTo="/sign-in">
           {/* The bottom bar brings its own headers. */}
           <Stack.Screen name="(tabs)" options={{ headerShown: false, title: "Home" }} />
-          <Stack.Screen name="money" options={{ title: "Money" }} />
-          <Stack.Screen name="quests" />
-          <Stack.Screen name="shopping" />
-          <Stack.Screen name="oasis" />
-          <Stack.Screen name="ledgers/[ledgerId]/(tabs)" options={{ title: "Ledger" }} />
           <Stack.Screen name="ledgers/[ledgerId]/new" options={{ title: "New transaction" }} />
           <Stack.Screen name="ledgers/[ledgerId]/transfer" options={{ title: "Transfer" }} />
           <Stack.Screen name="ledgers/[ledgerId]/move" options={{ title: "Move between pots" }} />
