@@ -123,6 +123,24 @@ Open occurrences (`GET /ledgers/{ledger}/recurring-payments/due?date=`) are thos
 | W2 | An open review covers the days after the last `covered_until` up to yesterday (by the app's `date`), at most 7 days; older days are not caught up. `GET /ledgers/{ledger}/weekly-review?date=` returns `due` and, if open, `covered_from`, `covered_until`, the span of the same length before it (`previous_from`, `previous_until`), `lines` like the purpose report (L10) but only of the member's own bookings and without shares, and `wants`: the member's own expenses of the covered days in categories with purpose `want`, to mark as spontaneous (X20). | App |
 | W3 | `POST /ledgers/{ledger}/weekly-review?date=` completes the open review (201 with the covered days, 409 if none is open). Only the covered days and the time are stored; there is no history to reopen. Reviews are removed with the ledger, when the member leaves the household, and with the account. | DB + App |
 
+## Tasks (`task`, `task_category`)
+
+Personal tasks ("quests" in game mode). Coins, XP and the Today view build on them later (issues #48, #62).
+
+| ID | Rule | Enforced by |
+|---|---|---|
+| Q1 | A task belongs to exactly one user (`task.user_id`). Only that user sees or changes it, through `/me/tasks`; for everyone else it does not exist (404), so nobody learns that it exists. | DB + App |
+| Q2 | `title` is required, trimmed and has 1 to 200 characters; `note` is optional, at most 2000 characters. A task can be created with a title only (quick capture); everything else can be added later. | DB + App |
+| Q3 | `points` is the size: 1, 2, 3, 5, 8 or 13 (XS, S, M, L, XL, XXL, Fibonacci), or empty for no size (0 in the API removes it). Size XS is the quick quest (under two minutes) that does not count toward the main quests of the day (issue #48); there is no separate flag. | DB + App |
+| Q4 | `due_on` is an optional date as YYYY-MM-DD. The app shows it neutrally; a passed date makes nothing red and the server knows no "overdue" state. | DB + App |
+| Q5 | `category_id` is optional and must be one of the user's own task categories (404 otherwise). A newly chosen category must not be archived (409); a task may keep a category that was archived later, also when restored. | DB + App |
+| Q6 | A task is open while `done_at` is empty. `POST /me/tasks/{task}/complete` sets it, `/reopen` clears it; asking for the state the task already has answers 409, so a later reward cannot be paid twice. | App |
+| Q7 | `DELETE /me/tasks/{task}` soft-deletes a task (`deleted_at`). Deleted tasks are hidden and cannot be changed, are listed under `GET /me/tasks/deleted` and can be restored with `POST /me/tasks/{task}/restore` within 30 days; the cleanup job then removes them for good, like bookings (X10). | App |
+| Q8 | Every user has their own task categories: name 1 to 50 characters, unique per user ignoring case (409), at most 50 per user, archived ones included (409). The optional `attribute` is one of `strength`, `dexterity`, `constitution`, `intelligence`, `wisdom`, `charisma` (400 otherwise; empty removes it); it says which attribute the coins of the category's tasks feed (issue #61). Categories can be renamed, changed and archived, but not deleted. `GET /me/task-categories` lists them with `task_count` (tasks not deleted), active ones first. | DB + App |
+| Q9 | A new account starts with 19 default task categories: Strength (Household, Heavy chores, Garden, Sport), Dexterity (Repairs, Cooking, Crafts), Constitution (Health, Self-care, Rest), Intelligence (Learning, Paperwork, Finance), Wisdom (Planning, Reflection), Charisma (Family, Friends, Caring) and Shopping without attribute. Migration 0023 gives them to existing accounts, except the former-member placeholder. | App |
+| Q10 | `is_courage` marks a task the user keeps putting off. Its coins will also count toward Wisdom (issue #61); it gives no extra coins. | DB + App |
+| Q11 | `GET /me/tasks?status=open|done` lists the user's tasks that are not deleted: open ones first, newest first, then done ones, most recently done first (400 for another status), paged like other lists. Deleting the account removes all tasks and task categories of the user. | App |
+
 ## Permissions
 
 Every member of a household may read its ledger and book in it. Changing an existing transaction is restricted. In a household the owner is the household owner; a personal ledger is always owned by its user.
