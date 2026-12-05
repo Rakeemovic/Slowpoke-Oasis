@@ -81,7 +81,7 @@ A pot groups planned amounts and collects transactions.
 
 ### Tasks
 - `task_category`: id, user_id, name, attribute (`strength`, `dexterity`, `constitution`, `intelligence`, `wisdom`, `charisma` or empty), archived, created_at. Each user has their own; new users start with 19 defaults (rules Q8, Q9).
-- `task`: id, user_id, title, note, points (size 1, 2, 3, 5, 8, 13 = XS to XXL, or empty), category_id, due_on, is_courage, done_at, created_at, updated_at, deleted_at. A personal task of one user ("quest" in game mode); `done_at` is empty while it is open, `deleted_at` marks the soft delete (rules Q1 to Q7, Q10).
+- `task`: id, user_id, title, note, points (size 1, 2, 3, 5, 8, 13 = XS to XXL, or empty), category_id, due_on, is_courage, focus_date, done_at, created_at, updated_at, deleted_at. A personal task of one user ("quest" in game mode); `done_at` is empty while it is open, `deleted_at` marks the soft delete, `focus_date` the day the task is on Today (rules Q1 to Q7, Q10, Q12 to Q14). There is no history of earlier days.
 - A task's category must belong to the same user (composite foreign key on `(user_id, category_id)`). Both tables are removed with the account (rule Q11).
 
 ## Calculations

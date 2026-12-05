@@ -14,6 +14,9 @@ import (
 
 var now = time.Date(2026, 12, 5, 10, 0, 0, 0, time.UTC)
 
+// today is the app's date in the tests.
+const today = "2026-12-05"
+
 // setup opens an in-memory database with two users, u1 and u2, who both have
 // the default task categories.
 func setup(t *testing.T) (*sql.DB, *Store) {
@@ -177,7 +180,7 @@ func TestUpdateTask(t *testing.T) {
 	id := create(t, s, NewTask{UserID: "u1", Title: "Mow", Points: 3, CategoryID: garden, DueOn: "2027-05-01", Note: "front"}, now)
 
 	later := now.Add(time.Hour)
-	if err := s.UpdateTask(ctx, "u1", id, TaskPatch{Title: ptr("Mow the lawn"), Points: ptr(0), DueOn: ptr(""), IsCourage: ptr(true)}, later); err != nil {
+	if err := s.UpdateTask(ctx, "u1", id, TaskPatch{Today: today, Title: ptr("Mow the lawn"), Points: ptr(0), DueOn: ptr(""), IsCourage: ptr(true)}, later); err != nil {
 		t.Fatal(err)
 	}
 	got, _ := s.GetTask(ctx, "u1", id)
@@ -198,7 +201,7 @@ func TestUpdateTask(t *testing.T) {
 	if err := s.UpdateTask(ctx, "u1", id, TaskPatch{CategoryID: ptr(cooking)}, later); !errors.Is(err, ErrCategoryArchived) {
 		t.Errorf("choosing an archived category: err = %v, want ErrCategoryArchived", err)
 	}
-	if err := s.UpdateTask(ctx, "u1", id, TaskPatch{Points: ptr(7)}, later); !errors.Is(err, ErrInvalidPoints) {
+	if err := s.UpdateTask(ctx, "u1", id, TaskPatch{Today: today, Points: ptr(7)}, later); !errors.Is(err, ErrInvalidPoints) {
 		t.Errorf("size 7: err = %v, want ErrInvalidPoints", err)
 	}
 	if err := s.UpdateTask(ctx, "u1", id, TaskPatch{CategoryID: ptr("")}, later); err != nil {
@@ -215,7 +218,7 @@ func TestCompleteAndReopen(t *testing.T) {
 	ctx := context.Background()
 	id := create(t, s, NewTask{UserID: "u1", Title: "Laundry"}, now)
 
-	if err := s.ReopenTask(ctx, "u1", id, now); !errors.Is(err, ErrNotDone) {
+	if err := s.ReopenTask(ctx, "u1", id, today, now); !errors.Is(err, ErrNotDone) {
 		t.Errorf("reopen open task: err = %v, want ErrNotDone", err)
 	}
 	done := now.Add(time.Hour)
@@ -228,7 +231,7 @@ func TestCompleteAndReopen(t *testing.T) {
 	if err := s.CompleteTask(ctx, "u1", id, done); !errors.Is(err, ErrAlreadyDone) {
 		t.Errorf("complete twice: err = %v, want ErrAlreadyDone", err)
 	}
-	if err := s.ReopenTask(ctx, "u1", id, done); err != nil {
+	if err := s.ReopenTask(ctx, "u1", id, today, done); err != nil {
 		t.Fatal(err)
 	}
 	if got, _ := s.GetTask(ctx, "u1", id); got.DoneAt != "" {

@@ -62,7 +62,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /me", s.me)
 	mux.HandleFunc("PUT /me/review-weekday", s.setReviewWeekday)
 
-	// Personal tasks (rules Q1-Q11).
+	// Personal tasks and the Today view (rules Q1-Q14).
 	mux.HandleFunc("GET /me/tasks", s.listTasks)
 	mux.HandleFunc("POST /me/tasks", s.createTask)
 	mux.HandleFunc("GET /me/tasks/deleted", s.listDeletedTasks)
@@ -72,6 +72,9 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /me/tasks/{task}/complete", s.completeTask)
 	mux.HandleFunc("POST /me/tasks/{task}/reopen", s.reopenTask)
 	mux.HandleFunc("POST /me/tasks/{task}/restore", s.restoreTask)
+	mux.HandleFunc("GET /me/today", s.todayView)
+	mux.HandleFunc("PUT /me/today/{task}", s.putOnToday)
+	mux.HandleFunc("DELETE /me/today/{task}", s.takeOffToday)
 	mux.HandleFunc("GET /me/task-categories", s.listTaskCategories)
 	mux.HandleFunc("POST /me/task-categories", s.createTaskCategory)
 	mux.HandleFunc("PATCH /me/task-categories/{category}", s.updateTaskCategory)

@@ -1,0 +1,151 @@
+package tasks
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"time"
+
+	"github.com/Rakeemovic/slowpoke-oasis/backend/internal/store"
+)
+
+// Errors for the Today view.
+var (
+	ErrInvalidToday = errors.New("date must be the app's current date as YYYY-MM-DD")
+	ErrTodayFull    = errors.New("today already has 3 open main quests; move one back to the backlog first")
+)
+
+// MaxOpenMainQuests is how many open main quests (tasks that are not quick
+// quests) Today holds at once (rule Q13). Quick quests are not limited.
+const MaxOpenMainQuests = 3
+
+// TodayList is what Today shows: the main quests and the quick quests put on
+// the day, open and done.
+type TodayList struct {
+	Date  string
+	Main  []Task
+	Quick []Task
+}
+
+// taskState is what the rules for Today need to know about a stored task.
+type taskState struct {
+	categoryID string
+	points     int
+	focusDate  string
+	done       bool
+}
+
+// loadState reads a task of the user that is not deleted.
+func loadState(ctx context.Context, tx *sql.Tx, userID, id string) (taskState, error) {
+	var st taskState
+	err := tx.QueryRowContext(ctx, `
+		SELECT COALESCE(category_id, ''), COALESCE(points, 0), COALESCE(focus_date, ''), done_at IS NOT NULL
+		FROM task WHERE id = ? AND user_id = ? AND deleted_at IS NULL`, id, userID,
+	).Scan(&st.categoryID, &st.points, &st.focusDate, &st.done)
+	return st, orNotFound(err, ErrTaskNotFound)
+}
+
+// checkSizeChange makes sure that an open quick quest on Today only stops
+// being one while there is room for another main quest (rule Q13).
+func (st taskState) checkSizeChange(ctx context.Context, tx *sql.Tx, userID, id string, points int, today string) error {
+	if !store.ValidDate(today) {
+		return ErrInvalidToday
+	}
+	if st.focusDate != today || st.done || st.points != QuickPoints || points == QuickPoints {
+		return nil
+	}
+	return checkTodayRoom(ctx, tx, userID, id, today)
+}
+
+// checkTodayRoom fails with ErrTodayFull if Today already holds the most
+// open main quests, not counting the task id itself (rule Q13). It runs in
+// the transaction that makes the change, so two requests cannot both take
+// the last place.
+func checkTodayRoom(ctx context.Context, tx *sql.Tx, userID, id, today string) error {
+	var open int
+	if err := tx.QueryRowContext(ctx, `
+		SELECT COUNT(*) FROM task
+		WHERE user_id = ? AND focus_date = ? AND id <> ?
+		  AND done_at IS NULL AND deleted_at IS NULL AND COALESCE(points, 0) <> ?`,
+		userID, today, id, QuickPoints,
+	).Scan(&open); err != nil {
+		return err
+	}
+	if open >= MaxOpenMainQuests {
+		return ErrTodayFull
+	}
+	return nil
+}
+
+// PutOnToday puts an open task of the user on Today (rule Q12). Only the
+// app's current date is possible; a main quest must fit into the limit
+// (rule Q13). A task that is already on Today stays as it is.
+func (s *Store) PutOnToday(ctx context.Context, userID, id, today string, now time.Time) error {
+	if !store.ValidDate(today) {
+		return ErrInvalidToday
+	}
+	return s.inTx(ctx, func(tx *sql.Tx) error {
+		st, err := loadState(ctx, tx, userID, id)
+		if err != nil {
+			return err
+		}
+		if st.done {
+			return ErrAlreadyDone
+		}
+		if st.focusDate == today {
+			return nil
+		}
+		if st.points != QuickPoints {
+			if err := checkTodayRoom(ctx, tx, userID, id, today); err != nil {
+				return err
+			}
+		}
+		_, err = tx.ExecContext(ctx, `UPDATE task SET focus_date = ?, updated_at = ? WHERE id = ? AND user_id = ?`,
+			today, store.Timestamp(now), id, userID)
+		return err
+	})
+}
+
+// TakeOffToday puts a task of the user back into the backlog (rule Q12). A
+// task that is on no day stays as it is.
+func (s *Store) TakeOffToday(ctx context.Context, userID, id string, now time.Time) error {
+	return s.inTx(ctx, func(tx *sql.Tx) error {
+		st, err := loadState(ctx, tx, userID, id)
+		if err != nil || st.focusDate == "" {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, `UPDATE task SET focus_date = NULL, updated_at = ? WHERE id = ? AND user_id = ?`,
+			store.Timestamp(now), id, userID)
+		return err
+	})
+}
+
+// Today returns the user's tasks on the given day, the app's current date
+// (rule Q14): main quests and quick quests, each open ones first, then in the
+// order they were created.
+func (s *Store) Today(ctx context.Context, userID, today string) (TodayList, error) {
+	if !store.ValidDate(today) {
+		return TodayList{}, ErrInvalidToday
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT `+taskColumns+` FROM task t
+		WHERE t.user_id = ? AND t.focus_date = ? AND t.deleted_at IS NULL
+		ORDER BY t.done_at IS NOT NULL, t.created_at, t.id`, userID, today)
+	if err != nil {
+		return TodayList{}, err
+	}
+	defer rows.Close()
+
+	list := TodayList{Date: today, Main: []Task{}, Quick: []Task{}}
+	for rows.Next() {
+		var t Task
+		if err := rows.Scan(t.scanTargets()...); err != nil {
+			return TodayList{}, err
+		}
+		if t.Points == QuickPoints {
+			list.Quick = append(list.Quick, t)
+		} else {
+			list.Main = append(list.Main, t)
+		}
+	}
+	return list, rows.Err()
+}
