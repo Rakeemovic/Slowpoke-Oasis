@@ -9,7 +9,7 @@ import type { Balance, Reconciliation } from "@/api/types";
 import { Amount } from "@/components/amount";
 import { ErrorMessage } from "@/components/error-message";
 import { FormField } from "@/components/form-field";
-import { KindButton, Segmented } from "@/components/kind-button";
+import { KindButton, SegmentContent, Segmented } from "@/components/kind-button";
 import { Screen } from "@/components/screen";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -78,8 +78,10 @@ export default function ReconcileScreen() {
           ))}
         </Segmented>
       )}
-      {/* A new key resets the form when another account is chosen. */}
-      <ReconcileForm key={account.potId ?? "bank"} ledgerId={ledgerId} account={account} balance={data} />
+      {/* A new segment mounts the form anew, which also resets it, and fades it in. */}
+      <SegmentContent segment={account.potId ?? "bank"} className="gap-6">
+        <ReconcileForm ledgerId={ledgerId} account={account} balance={data} />
+      </SegmentContent>
     </Screen>
   );
 }

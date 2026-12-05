@@ -49,8 +49,11 @@ Interface Guidelines, Material Design 3, Nielsen's usability heuristics and
   "More" tab.
 - **Motion explains, never decorates.** Only the large balance counts up
   (`NumberTicker`), lists fade in (`BlurFade`) and goal rings fill
-  (`CircularProgress`). All of it is skipped when the system asks for reduced
-  motion.
+  (`CircularProgress`). In a `Segmented` control one indicator slides to the
+  chosen option, and content that depends on it (`SegmentContent`) fades in.
+  All of it is skipped when the system asks for reduced motion. Note: an
+  `Animated.View` ignores NativeWind classes once it has an animated style or
+  an entering animation; put the classes on a plain `View` inside it.
 
 ## Navigation
 

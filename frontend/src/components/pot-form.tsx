@@ -3,7 +3,7 @@ import { View } from "react-native";
 
 import { ErrorMessage } from "@/components/error-message";
 import { FormField } from "@/components/form-field";
-import { KindButton, Segmented } from "@/components/kind-button";
+import { KindButton, SegmentContent, Segmented } from "@/components/kind-button";
 import { SwitchRow } from "@/components/switch-row";
 import { RoundUpChoice } from "@/components/round-up-choice";
 import { Button } from "@/components/ui/button";
@@ -109,31 +109,34 @@ export function PotForm({
               {goalHints[kind]}
             </Text>
           </View>
-          {kind === "rate" && (
-            <FormField
-              label="Save per month (€)"
-              value={rate}
-              onChangeText={setRate}
-              keyboardType="decimal-pad"
-              placeholder="0.00"
-            />
-          )}
           {kind !== "none" && (
-            <FormField
-              label={kind === "rate" ? "Target amount (€, optional)" : "Target amount (€)"}
-              value={target}
-              onChangeText={setTarget}
-              keyboardType="decimal-pad"
-              placeholder="0.00"
-            />
-          )}
-          {kind === "target" && (
-            <FormField
-              label="Goal date (YYYY-MM-DD, optional)"
-              value={targetDate}
-              onChangeText={setTargetDate}
-              autoCapitalize="none"
-            />
+            // The fields of the chosen kind of goal fade in when the kind changes.
+            <SegmentContent segment={kind} className="gap-6">
+              {kind === "rate" && (
+                <FormField
+                  label="Save per month (€)"
+                  value={rate}
+                  onChangeText={setRate}
+                  keyboardType="decimal-pad"
+                  placeholder="0.00"
+                />
+              )}
+              <FormField
+                label={kind === "rate" ? "Target amount (€, optional)" : "Target amount (€)"}
+                value={target}
+                onChangeText={setTarget}
+                keyboardType="decimal-pad"
+                placeholder="0.00"
+              />
+              {kind === "target" && (
+                <FormField
+                  label="Goal date (YYYY-MM-DD, optional)"
+                  value={targetDate}
+                  onChangeText={setTargetDate}
+                  autoCapitalize="none"
+                />
+              )}
+            </SegmentContent>
           )}
         </>
       )}
