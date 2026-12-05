@@ -41,3 +41,17 @@ test("a ledger opens on top of the bar, and back leads home", async ({ page }) =
   await expectHome(page);
   await expect(page.getByRole("tab", { name: "Me", exact: true })).toBeVisible();
 });
+
+test("a ledger switches its parts with pills at the top", async ({ page }) => {
+  await register(page, uniqueUsername("shell"));
+  await openLedger(page, "Personal");
+
+  const pills = page.getByRole("tablist");
+  await expect(pills.getByRole("tab", { name: "Overview", exact: true })).toHaveAttribute("aria-selected", "true");
+
+  await pills.getByRole("tab", { name: "Pots", exact: true }).click();
+  await expect(pills.getByRole("tab", { name: "Pots", exact: true })).toHaveAttribute("aria-selected", "true");
+  await expect(pills.getByRole("tab", { name: "Overview", exact: true })).toHaveAttribute("aria-selected", "false");
+  // Switching keeps the ledger: its name stays in the header.
+  await expect(page.getByRole("heading", { name: "Personal", exact: true })).toBeVisible();
+});

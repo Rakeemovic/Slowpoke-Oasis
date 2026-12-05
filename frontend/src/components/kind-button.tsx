@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Pressable, View, type LayoutRectangle } from "react-native";
 import Animated, {
   FadeIn,
@@ -9,6 +9,7 @@ import Animated, {
 } from "react-native-reanimated";
 
 import { Text } from "@/components/ui/text";
+import type { ModuleHue } from "@/lib/hues";
 import { cn } from "@/lib/utils";
 
 /** How long the indicator takes to slide to a new option. Short: it explains, it does not entertain. */
@@ -17,8 +18,16 @@ const SLIDE_MS = 220;
 const INDICATOR_POSITION = { position: "absolute", left: 0, top: 0 } as const;
 const HIDDEN = { opacity: 0 } as const;
 
-/** The chosen option tells its Segmented where it is, so the indicator can go there. */
-const IndicatorContext = createContext<((layout: LayoutRectangle) => void) | null>(null);
+/** What a Segmented tells its options. */
+interface SegmentedContextValue {
+  /** The chosen option tells its Segmented where it is, so the indicator can go there. */
+  moveTo: (layout: LayoutRectangle) => void;
+  /** Text class of the chosen option. */
+  activeText: string;
+  role: "button" | "tab";
+}
+
+const SegmentedContext = createContext<SegmentedContextValue | null>(null);
 
 /**
  * A segmented control: a row of options of which exactly one is chosen, such
@@ -27,8 +36,22 @@ const IndicatorContext = createContext<((layout: LayoutRectangle) => void) | nul
  * One indicator (the raised card behind the chosen option) slides to the new
  * option instead of the old one switching off and the new one on. It jumps
  * on the first placement and when the system asks for reduced motion.
+ *
+ * Inside a module, `hue` tints the track and the chosen label in the module's
+ * colour. `tabs` marks the options as tabs, for pills that switch between the
+ * parts of a screen rather than set a value.
  */
-export function Segmented({ children, className }: { children: ReactNode; className?: string }) {
+export function Segmented({
+  children,
+  className,
+  hue,
+  tabs = false,
+}: {
+  children: ReactNode;
+  className?: string;
+  hue?: ModuleHue;
+  tabs?: boolean;
+}) {
   const reduceMotion = useReducedMotion();
   // Where the chosen option sits; reported by the option itself (see KindButton).
   const [target, setTarget] = useState<LayoutRectangle | null>(null);
@@ -56,6 +79,10 @@ export function Segmented({ children, className }: { children: ReactNode; classN
     // Layout events repeat with the same numbers; only a real change moves the indicator.
     setTarget((current) => (current && sameLayout(current, layout) ? current : layout));
   }, []);
+  const context = useMemo<SegmentedContextValue>(
+    () => ({ moveTo, activeText: hue?.icon ?? "text-foreground", role: tabs ? "tab" : "button" }),
+    [moveTo, hue, tabs],
+  );
 
   const indicatorStyle = useAnimatedStyle(() => ({
     transform: [{ translateX: x.value }, { translateY: y.value }],
@@ -64,13 +91,13 @@ export function Segmented({ children, className }: { children: ReactNode; classN
   }));
 
   return (
-    <View className={cn("flex-row gap-1 rounded-xl bg-muted p-1", className)}>
+    <View role={tabs ? "tablist" : undefined} className={cn("flex-row gap-1 rounded-xl p-1", hue?.tile ?? "bg-muted", className)}>
       {/* NativeWind classes do not reach an Animated.View with an animated style,
           so the moving view only carries position and size, and the look sits inside. */}
       <Animated.View aria-hidden pointerEvents="none" style={[INDICATOR_POSITION, indicatorStyle, !target && HIDDEN]}>
         <View className="flex-1 rounded-lg bg-card shadow-sm shadow-black/10" />
       </Animated.View>
-      <IndicatorContext.Provider value={moveTo}>{children}</IndicatorContext.Provider>
+      <SegmentedContext.Provider value={context}>{children}</SegmentedContext.Provider>
     </View>
   );
 }
@@ -87,7 +114,8 @@ function sameLayout(a: LayoutRectangle, b: LayoutRectangle): boolean {
  * after the first render, which crashes the app in development on Android.
  */
 export function KindButton({ label, active, onPress }: { label: string; active: boolean; onPress: () => void }) {
-  const moveIndicator = useContext(IndicatorContext);
+  const segmented = useContext(SegmentedContext);
+  const moveIndicator = segmented?.moveTo;
   const layout = useRef<LayoutRectangle | null>(null);
 
   // Becoming the chosen option (or changing size while chosen) moves the indicator here.
@@ -99,7 +127,7 @@ export function KindButton({ label, active, onPress }: { label: string; active: 
 
   return (
     <Pressable
-      role="button"
+      role={segmented?.role ?? "button"}
       aria-selected={active}
       onPress={onPress}
       onLayout={(event) => {
@@ -109,7 +137,7 @@ export function KindButton({ label, active, onPress }: { label: string; active: 
         }
       }}
       className="h-10 flex-1 items-center justify-center rounded-lg px-2 active:bg-background/40 web:hover:bg-background/30">
-      <Text className={cn("text-sm font-semibold", active ? "text-foreground" : "text-muted-foreground")} numberOfLines={1}>
+      <Text className={cn("text-sm font-semibold", active ? (segmented?.activeText ?? "text-foreground") : "text-muted-foreground")} numberOfLines={1}>
         {label}
       </Text>
     </Pressable>

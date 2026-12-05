@@ -29,8 +29,8 @@ export function balance(scope: Page | Locator, amount: string): Locator {
 const TABS = ["Overview", "Budget", "Pots", "More"];
 
 /**
- * Opens a part of the open ledger: one of its tabs, or a screen listed under
- * "More" (Recurring, Categories, Members, …), which goes through that tab.
+ * Opens a part of the open ledger: one of its pills (role "tab"), or a screen
+ * listed under "More" (Recurring, Categories, Members, …), which goes there first.
  */
 export async function openSection(page: Page, name: string): Promise<void> {
   if (TABS.includes(name)) {
