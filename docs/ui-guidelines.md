@@ -93,11 +93,19 @@ newest first, each a `TransactionRow` led by its ledger and day
 ("Flat · Today"), with "Load more" at the end; tapping one opens it like in
 its ledger's list.
 
-Quests lists every quest under the pill **Backlog** (Today follows before
-it): open ones first, then done ones. Each row (`QuestRow`) has a round check
-box to tick the quest off or open it again, and the rest of the row opens
-the edit screen (title, size, category, due date, note, "Takes courage",
-delete). Due dates stay neutral: no "overdue", no red.
+Quests opens on the pill **Today**, the door choice: always three doors
+for the main quests of the day, a free one as a dashed card that opens the
+backlog to pick a quest (`PickQuestSheet`; when Today is full, main quests
+are greyed out with a hint, quick quests always fit), and the side chambers
+(quick quests, XS) below. Done quests stay in view, ticked off. Each open
+quest has "Later", which returns it to the backlog without any mark. Open
+quests of an earlier day are never overdue: a card at the top offers them
+again (`CarryOverCard`, rule Q15). The pill **Backlog** lists every quest:
+open ones first, then done ones. Each row (`QuestRow`) has a round check box
+to tick the quest off or open it again, and the rest of the row opens the
+edit screen (title, size, category, due date, note, "On Today", "Takes
+courage", delete). Due dates stay neutral: no "overdue", no red. Brand
+terms (doors, side chambers, free door) come from the lexicon.
 
 Inside a module, its parts are **pills** at the top (`ModulePills`, a
 `Segmented` in the module's colour), never a second tab bar: the bar at the

@@ -21,6 +21,8 @@ const TERMS = {
   doors: { game: "Doors", neutral: "Today's tasks" },
   doorChoice: { game: "Door choice", neutral: "Pick today's tasks" },
   sideChamber: { game: "Side chamber", neutral: "Quick task" },
+  sideChambers: { game: "Side chambers", neutral: "Quick tasks" },
+  freeDoor: { game: "Free door", neutral: "Free slot" },
   coins: { game: "Coins", neutral: "Points" },
   xp: { game: "XP", neutral: "Points earned" },
   floor: { game: "Floor", neutral: "Level" },

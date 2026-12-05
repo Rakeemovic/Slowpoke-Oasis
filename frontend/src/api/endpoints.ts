@@ -31,6 +31,7 @@ import type {
   Task,
   TaskCategory,
   TaskChange,
+  TodayView,
   Transaction,
   TransactionChange,
   WeeklyReview,
@@ -247,8 +248,9 @@ export const transfers = {
 // Personal tasks ("quests"). date is the app's local today: it decides what
 // counts as being on Today (rules Q13, Q14).
 export const tasks = {
-  /** Open tasks first (newest first), then done ones (finished last first). */
-  list: (limit: number, offset: number) => request<Task[]>("GET", `/me/tasks?limit=${limit}&offset=${offset}`),
+  /** Open tasks first (newest first), then done ones (finished last first); status narrows it down. */
+  list: (limit: number, offset: number, status?: "open" | "done") =>
+    request<Task[]>("GET", `/me/tasks?limit=${limit}&offset=${offset}${status ? `&status=${status}` : ""}`),
 
   get: (taskId: string) => request<Task>("GET", `/me/tasks/${enc(taskId)}`),
 
@@ -267,6 +269,22 @@ export const tasks = {
 
   /** Archived categories are included. */
   categories: () => request<TaskCategory[]>("GET", "/me/task-categories"),
+
+  /** The quests on Today, and an offer to pick up open quests of an earlier day (rules Q14, Q15). */
+  today: (date: string) => request<TodayView>("GET", `/me/today?date=${enc(date)}`),
+
+  /** 409 when it would be a 4th open main quest (rule Q13). */
+  putOnToday: (taskId: string, date: string) => request<void>("PUT", `/me/today/${enc(taskId)}?date=${enc(date)}`),
+
+  /** Back to the backlog. */
+  takeOffToday: (taskId: string) => request<void>("DELETE", `/me/today/${enc(taskId)}`),
+
+  /**
+   * Answers the offer of day `from`: the picked quests go on Today, every
+   * other open quest of earlier days back to the backlog. All or nothing.
+   */
+  answerCarryOver: (from: string, taskIds: string[], date: string) =>
+    request<void>("POST", `/me/today/carry-over?date=${enc(date)}`, { from, task_ids: taskIds }),
 };
 
 // IDs come from the API, but encoding keeps a malformed one from changing the path.

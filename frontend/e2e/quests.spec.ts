@@ -19,8 +19,10 @@ test("a quest is captured from home in three taps and lands in the backlog", asy
   await expect(page.getByText("Quest added to the backlog")).toBeVisible();
 
   await openQuests(page);
+  await page.getByRole("tab", { name: "Backlog", exact: true }).click();
   await expect(questRow(page, "Call the plumber")).toContainText("S");
-  await page.goBack();
+  // Pressing the open Home tab again returns to the hub.
+  await page.getByRole("tab", { name: "Home", exact: true }).click();
   await expectHome(page);
 
   // Outside a module the sheet starts with the type captured last.
@@ -38,6 +40,7 @@ test("a quest is captured from home in three taps and lands in the backlog", asy
 test("a quest is edited, ticked off, opened again and deleted", async ({ page }) => {
   await register(page, uniqueUsername("quest"));
   await openQuests(page);
+  await page.getByRole("tab", { name: "Backlog", exact: true }).click();
   await expect(page.getByText("Your backlog is empty")).toBeVisible();
 
   // Inside the module the sheet starts with a quest, whatever was picked before.
