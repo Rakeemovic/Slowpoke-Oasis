@@ -48,6 +48,8 @@ type Task struct {
 	CategoryID string
 	DueOn      string
 	IsCourage  bool
+	// FocusDate is the day the task is on Today (rule Q12), or empty.
+	FocusDate string
 	// DoneAt is when the task was completed, empty while it is open.
 	DoneAt    string
 	CreatedAt string
@@ -73,8 +75,11 @@ type NewTask struct {
 }
 
 // TaskPatch changes a task. Nil fields stay unchanged; an empty string or 0
-// removes an optional value.
+// removes an optional value. Today is the app's current date; it is needed
+// when Points change, because a task on Today that stops being a quick quest
+// must fit into the limit of main quests (rule Q13).
 type TaskPatch struct {
+	Today      string
 	Title      *string
 	Note       *string
 	Points     *int
@@ -140,12 +145,12 @@ func nullIfZero(v int) any {
 // taskColumns lists the columns of a Task for queries on task t; scanTargets
 // returns the matching targets.
 const taskColumns = `t.id, t.title, COALESCE(t.note, ''), COALESCE(t.points, 0),
-	COALESCE(t.category_id, ''), COALESCE(t.due_on, ''), t.is_courage,
+	COALESCE(t.category_id, ''), COALESCE(t.due_on, ''), t.is_courage, COALESCE(t.focus_date, ''),
 	COALESCE(t.done_at, ''), t.created_at, t.updated_at`
 
 func (t *Task) scanTargets() []any {
 	return []any{&t.ID, &t.Title, &t.Note, &t.Points, &t.CategoryID, &t.DueOn,
-		&t.IsCourage, &t.DoneAt, &t.CreatedAt, &t.UpdatedAt}
+		&t.IsCourage, &t.FocusDate, &t.DoneAt, &t.CreatedAt, &t.UpdatedAt}
 }
 
 // CreateTask adds a task for a user and returns its ID. A chosen category
@@ -232,15 +237,16 @@ func (s *Store) UpdateTask(ctx context.Context, userID, id string, p TaskPatch, 
 		return err
 	}
 	return s.inTx(ctx, func(tx *sql.Tx) error {
-		var current string
-		err := tx.QueryRowContext(ctx,
-			`SELECT COALESCE(category_id, '') FROM task WHERE id = ? AND user_id = ? AND deleted_at IS NULL`,
-			id, userID,
-		).Scan(&current)
+		current, err := loadState(ctx, tx, userID, id)
 		if err != nil {
-			return orNotFound(err, ErrTaskNotFound)
+			return err
 		}
-		if p.CategoryID != nil && *p.CategoryID != "" && *p.CategoryID != current {
+		if p.Points != nil {
+			if err := current.checkSizeChange(ctx, tx, userID, id, *p.Points, p.Today); err != nil {
+				return err
+			}
+		}
+		if p.CategoryID != nil && *p.CategoryID != "" && *p.CategoryID != current.categoryID {
 			if err := s.ensureCategory(ctx, tx, userID, *p.CategoryID, true); err != nil {
 				return err
 			}
@@ -297,33 +303,40 @@ func taskChanges(p TaskPatch) ([]string, []any, error) {
 	return sets, args, nil
 }
 
-// CompleteTask marks an open task of the user as done (rule Q6).
+// CompleteTask marks an open task of the user as done (rule Q6). A task on
+// Today stays there, shown as done, and frees its place (rule Q13).
 func (s *Store) CompleteTask(ctx context.Context, userID, id string, now time.Time) error {
-	return s.changeStatus(ctx, userID, id, true, now)
+	return s.changeStatus(ctx, userID, id, true, "", now)
 }
 
-// ReopenTask makes a done task of the user open again (rule Q6).
-func (s *Store) ReopenTask(ctx context.Context, userID, id string, now time.Time) error {
-	return s.changeStatus(ctx, userID, id, false, now)
+// ReopenTask makes a done task of the user open again (rule Q6). today is the
+// app's current date: a main quest on Today must fit into the limit again
+// (rule Q13).
+func (s *Store) ReopenTask(ctx context.Context, userID, id, today string, now time.Time) error {
+	if !store.ValidDate(today) {
+		return ErrInvalidToday
+	}
+	return s.changeStatus(ctx, userID, id, false, today, now)
 }
 
 // changeStatus moves a task between open and done. Asking for the state it
 // already has is a conflict, so a later reward cannot be paid twice.
-func (s *Store) changeStatus(ctx context.Context, userID, id string, done bool, now time.Time) error {
+func (s *Store) changeStatus(ctx context.Context, userID, id string, done bool, today string, now time.Time) error {
 	return s.inTx(ctx, func(tx *sql.Tx) error {
-		var isDone bool
-		err := tx.QueryRowContext(ctx,
-			`SELECT done_at IS NOT NULL FROM task WHERE id = ? AND user_id = ? AND deleted_at IS NULL`,
-			id, userID,
-		).Scan(&isDone)
+		current, err := loadState(ctx, tx, userID, id)
 		if err != nil {
-			return orNotFound(err, ErrTaskNotFound)
+			return err
 		}
-		if done && isDone {
+		if done && current.done {
 			return ErrAlreadyDone
 		}
-		if !done && !isDone {
+		if !done && !current.done {
 			return ErrNotDone
+		}
+		if !done && current.focusDate == today && current.points != QuickPoints {
+			if err := checkTodayRoom(ctx, tx, userID, id, today); err != nil {
+				return err
+			}
 		}
 		ts := store.Timestamp(now)
 		var doneAt any
@@ -337,11 +350,13 @@ func (s *Store) changeStatus(ctx context.Context, userID, id string, done bool, 
 }
 
 // DeleteTask soft-deletes a task of the user (rule Q7): it is hidden and can
-// be restored until the cleanup job removes it after 30 days.
+// be restored until the cleanup job removes it after 30 days. It also leaves
+// Today, so restoring it never breaks the limit of main quests (rule Q12).
 func (s *Store) DeleteTask(ctx context.Context, userID, id string, now time.Time) error {
 	ts := store.Timestamp(now)
 	res, err := s.db.ExecContext(ctx,
-		`UPDATE task SET deleted_at = ?, updated_at = ? WHERE id = ? AND user_id = ? AND deleted_at IS NULL`,
+		`UPDATE task SET deleted_at = ?, focus_date = NULL, updated_at = ?
+		 WHERE id = ? AND user_id = ? AND deleted_at IS NULL`,
 		ts, ts, id, userID)
 	if err != nil {
 		return err

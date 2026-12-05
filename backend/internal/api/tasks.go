@@ -37,6 +37,7 @@ type taskResponse struct {
 	CategoryID string  `json:"category_id,omitempty"`
 	DueOn      string  `json:"due_on,omitempty"`
 	IsCourage  bool    `json:"is_courage"`
+	FocusDate  string  `json:"focus_date,omitempty"`
 	DoneAt     *string `json:"done_at"`
 	CreatedAt  string  `json:"created_at"`
 	UpdatedAt  string  `json:"updated_at"`
@@ -51,7 +52,7 @@ type deletedTaskResponse struct {
 func newTaskResponse(t tasks.Task) taskResponse {
 	resp := taskResponse{
 		ID: t.ID, Title: t.Title, Note: t.Note, Points: t.Points, CategoryID: t.CategoryID,
-		DueOn: t.DueOn, IsCourage: t.IsCourage, CreatedAt: t.CreatedAt, UpdatedAt: t.UpdatedAt,
+		DueOn: t.DueOn, IsCourage: t.IsCourage, FocusDate: t.FocusDate, CreatedAt: t.CreatedAt, UpdatedAt: t.UpdatedAt,
 	}
 	if t.DoneAt != "" {
 		resp.DoneAt = &t.DoneAt
@@ -78,11 +79,7 @@ func (s *Server) listTasks(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	out := make([]taskResponse, 0, len(items))
-	for _, t := range items {
-		out = append(out, newTaskResponse(t))
-	}
-	writeJSON(w, http.StatusOK, out)
+	writeJSON(w, http.StatusOK, taskResponses(items))
 }
 
 // POST /me/tasks
@@ -120,9 +117,14 @@ func (s *Server) getTask(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, newTaskResponse(t))
 }
 
-// PATCH /me/tasks/{task}
+// PATCH /me/tasks/{task}?date=
+// The app's current date matters when points change (rule Q13).
 func (s *Server) updateTask(w http.ResponseWriter, r *http.Request) {
 	userID, ok := s.requireUser(w, r)
+	if !ok {
+		return
+	}
+	today, ok := s.today(w, r)
 	if !ok {
 		return
 	}
@@ -133,6 +135,7 @@ func (s *Server) updateTask(w http.ResponseWriter, r *http.Request) {
 	patch := tasks.TaskPatch{
 		Title: req.Title, Note: req.Note, Points: req.Points,
 		CategoryID: req.CategoryID, DueOn: req.DueOn, IsCourage: req.IsCourage,
+		Today: today,
 	}
 	noContentOrFail(w, s.tasks.UpdateTask(r.Context(), userID, r.PathValue("task"), patch, s.now()))
 }
@@ -144,11 +147,77 @@ func (s *Server) completeTask(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// POST /me/tasks/{task}/reopen
+// POST /me/tasks/{task}/reopen?date=
 func (s *Server) reopenTask(w http.ResponseWriter, r *http.Request) {
-	if userID, ok := s.requireUser(w, r); ok {
-		noContentOrFail(w, s.tasks.ReopenTask(r.Context(), userID, r.PathValue("task"), s.now()))
+	userID, ok := s.requireUser(w, r)
+	if !ok {
+		return
 	}
+	if today, ok := s.today(w, r); ok {
+		noContentOrFail(w, s.tasks.ReopenTask(r.Context(), userID, r.PathValue("task"), today, s.now()))
+	}
+}
+
+// todayResponse lists the tasks on Today (rule Q14). open_main counts the
+// open main quests against max_open_main.
+type todayResponse struct {
+	Date        string         `json:"date"`
+	Main        []taskResponse `json:"main"`
+	Quick       []taskResponse `json:"quick"`
+	OpenMain    int            `json:"open_main"`
+	MaxOpenMain int            `json:"max_open_main"`
+}
+
+// GET /me/today?date=
+func (s *Server) todayView(w http.ResponseWriter, r *http.Request) {
+	userID, ok := s.requireUser(w, r)
+	if !ok {
+		return
+	}
+	today, ok := s.today(w, r)
+	if !ok {
+		return
+	}
+	list, err := s.tasks.Today(r.Context(), userID, today)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	resp := todayResponse{Date: list.Date, Main: taskResponses(list.Main), Quick: taskResponses(list.Quick),
+		MaxOpenMain: tasks.MaxOpenMainQuests}
+	for _, t := range list.Main {
+		if t.DoneAt == "" {
+			resp.OpenMain++
+		}
+	}
+	writeJSON(w, http.StatusOK, resp)
+}
+
+// PUT /me/today/{task}?date=
+func (s *Server) putOnToday(w http.ResponseWriter, r *http.Request) {
+	userID, ok := s.requireUser(w, r)
+	if !ok {
+		return
+	}
+	if today, ok := s.today(w, r); ok {
+		noContentOrFail(w, s.tasks.PutOnToday(r.Context(), userID, r.PathValue("task"), today, s.now()))
+	}
+}
+
+// DELETE /me/today/{task}
+func (s *Server) takeOffToday(w http.ResponseWriter, r *http.Request) {
+	if userID, ok := s.requireUser(w, r); ok {
+		noContentOrFail(w, s.tasks.TakeOffToday(r.Context(), userID, r.PathValue("task"), s.now()))
+	}
+}
+
+// taskResponses converts a list of tasks.
+func taskResponses(items []tasks.Task) []taskResponse {
+	out := make([]taskResponse, 0, len(items))
+	for _, t := range items {
+		out = append(out, newTaskResponse(t))
+	}
+	return out
 }
 
 // DELETE /me/tasks/{task}

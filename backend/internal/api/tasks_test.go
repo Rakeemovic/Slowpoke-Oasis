@@ -147,3 +147,63 @@ func TestAccountDeletionRemovesTasks(t *testing.T) {
 		}
 	}
 }
+
+// Today over HTTP: putting quests on the day, the limit of 3 open main
+// quests, quick quests apart, and the date from ?date= (rules Q12-Q14).
+func TestTodayOverHTTP(t *testing.T) {
+	h := newTestHandler(t)
+	_, bob := register(t, h, "bob")
+	newTask := func(title string, points int) string {
+		rec := doToken(t, h, http.MethodPost, "/me/tasks", bob, map[string]any{"title": title, "points": points})
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("create %s: status %d", title, rec.Code)
+		}
+		return decodeID(t, rec.Body.Bytes())
+	}
+	ids := []string{newTask("a", 2), newTask("b", 3), newTask("c", 5), newTask("d", 8)}
+	quick := newTask("q", 1)
+
+	for i, id := range append(ids, quick) {
+		want := http.StatusNoContent
+		if i == 3 {
+			want = http.StatusConflict
+		}
+		if rec := doToken(t, h, http.MethodPut, "/me/today/"+id+"?date=2026-12-05", bob, nil); rec.Code != want {
+			t.Errorf("put task %d: status %d, want %d (body %s)", i, rec.Code, want, rec.Body)
+		}
+	}
+	rec := doToken(t, h, http.MethodGet, "/me/today?date=2026-12-05", bob, nil)
+	var today todayResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &today); err != nil {
+		t.Fatal(err)
+	}
+	if today.Date != "2026-12-05" || len(today.Main) != 3 || len(today.Quick) != 1 ||
+		today.OpenMain != 3 || today.MaxOpenMain != 3 || today.Main[0].FocusDate != "2026-12-05" {
+		t.Errorf("today = %+v", today)
+	}
+
+	steps := []struct {
+		method, path string
+		want         int
+	}{
+		{http.MethodPost, "/me/tasks/" + ids[0] + "/complete", http.StatusNoContent},
+		{http.MethodPut, "/me/today/" + ids[3] + "?date=2026-12-05", http.StatusNoContent},
+		{http.MethodPost, "/me/tasks/" + ids[0] + "/reopen?date=2026-12-05", http.StatusConflict},
+		{http.MethodDelete, "/me/today/" + ids[3], http.StatusNoContent},
+		{http.MethodPost, "/me/tasks/" + ids[0] + "/reopen?date=2026-12-05", http.StatusNoContent},
+		{http.MethodPut, "/me/today/" + ids[3] + "?date=5.12.2026", http.StatusBadRequest},
+		{http.MethodGet, "/me/today?date=2026-12-06", http.StatusOK},
+	}
+	for _, st := range steps {
+		if rec := doToken(t, h, st.method, st.path, bob, nil); rec.Code != st.want {
+			t.Errorf("%s %s: status %d, want %d (body %s)", st.method, st.path, rec.Code, st.want, rec.Body)
+		}
+	}
+	if rec := doToken(t, h, http.MethodPatch, "/me/tasks/"+quick+"?date=2026-12-05", bob, map[string]any{"points": 2}); rec.Code != http.StatusConflict {
+		t.Errorf("quick to S on a full day: status %d, want 409", rec.Code)
+	}
+	rec = doToken(t, h, http.MethodGet, "/me/today?date=2026-12-06", bob, nil)
+	if err := json.Unmarshal(rec.Body.Bytes(), &today); err != nil || len(today.Main) != 0 || len(today.Quick) != 0 {
+		t.Errorf("next day = %+v, %v; want empty lists", today, err)
+	}
+}

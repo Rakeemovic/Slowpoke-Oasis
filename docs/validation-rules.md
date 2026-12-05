@@ -125,7 +125,7 @@ Open occurrences (`GET /ledgers/{ledger}/recurring-payments/due?date=`) are thos
 
 ## Tasks (`task`, `task_category`)
 
-Personal tasks ("quests" in game mode). Coins, XP and the Today view build on them later (issues #48, #62).
+Personal tasks ("quests" in game mode) and the Today view. Coins and XP build on them later (issue #62).
 
 | ID | Rule | Enforced by |
 |---|---|---|
@@ -134,12 +134,15 @@ Personal tasks ("quests" in game mode). Coins, XP and the Today view build on th
 | Q3 | `points` is the size: 1, 2, 3, 5, 8 or 13 (XS, S, M, L, XL, XXL, Fibonacci), or empty for no size (0 in the API removes it). Size XS is the quick quest (under two minutes) that does not count toward the main quests of the day (issue #48); there is no separate flag. | DB + App |
 | Q4 | `due_on` is an optional date as YYYY-MM-DD. The app shows it neutrally; a passed date makes nothing red and the server knows no "overdue" state. | DB + App |
 | Q5 | `category_id` is optional and must be one of the user's own task categories (404 otherwise). A newly chosen category must not be archived (409); a task may keep a category that was archived later, also when restored. | DB + App |
-| Q6 | A task is open while `done_at` is empty. `POST /me/tasks/{task}/complete` sets it, `/reopen` clears it; asking for the state the task already has answers 409, so a later reward cannot be paid twice. | App |
+| Q6 | A task is open while `done_at` is empty. `POST /me/tasks/{task}/complete` sets it, `/reopen` clears it (and keeps the limit of Today, Q13); asking for the state the task already has answers 409, so a later reward cannot be paid twice. | App |
 | Q7 | `DELETE /me/tasks/{task}` soft-deletes a task (`deleted_at`). Deleted tasks are hidden and cannot be changed, are listed under `GET /me/tasks/deleted` and can be restored with `POST /me/tasks/{task}/restore` within 30 days; the cleanup job then removes them for good, like bookings (X10). | App |
 | Q8 | Every user has their own task categories: name 1 to 50 characters, unique per user ignoring case (409), at most 50 per user, archived ones included (409). The optional `attribute` is one of `strength`, `dexterity`, `constitution`, `intelligence`, `wisdom`, `charisma` (400 otherwise; empty removes it); it says which attribute the coins of the category's tasks feed (issue #61). Categories can be renamed, changed and archived, but not deleted. `GET /me/task-categories` lists them with `task_count` (tasks not deleted), active ones first. | DB + App |
 | Q9 | A new account starts with 19 default task categories: Strength (Household, Heavy chores, Garden, Sport), Dexterity (Repairs, Cooking, Crafts), Constitution (Health, Self-care, Rest), Intelligence (Learning, Paperwork, Finance), Wisdom (Planning, Reflection), Charisma (Family, Friends, Caring) and Shopping without attribute. Migration 0023 gives them to existing accounts, except the former-member placeholder. | App |
 | Q10 | `is_courage` marks a task the user keeps putting off. Its coins will also count toward Wisdom (issue #61); it gives no extra coins. | DB + App |
 | Q11 | `GET /me/tasks?status=open|done` lists the user's tasks that are not deleted: open ones first, newest first, then done ones, most recently done first (400 for another status), paged like other lists. Deleting the account removes all tasks and task categories of the user. | App |
+| Q12 | A task is on Today when `focus_date` is the app's current date (`?date=`, else the server's date). `PUT /me/today/{task}?date=` puts an open task there (a done task: 409; already there: no change), `DELETE /me/today/{task}` returns it to the backlog. Only the current day is possible; planning ahead uses `due_on` (Q4). An open task of an earlier day is simply no longer on Today, without any mark. Deleting a task takes it off Today, so a restored task is in the backlog. | DB + App |
+| Q13 | Today holds at most 3 open main quests: tasks on the day that are not done and not of size XS (a task without a size is a main quest). Quick quests (XS) are not limited, and a done quest frees its place. Every change that would make a 4th open main quest answers 409: putting a task on Today, reopening a done task that is on Today (`POST /me/tasks/{task}/reopen?date=`), or changing the size of an open quick quest on Today to another size (`PATCH /me/tasks/{task}?date=`). The check runs in the same database transaction as the change. | App |
+| Q14 | `GET /me/today?date=` returns `date`, `main` and `quick` (the tasks on the day, open ones first, then in the order they were created), `open_main` and `max_open_main` (3). Tasks carry `focus_date` when they are on a day. | App |
 
 ## Permissions
 

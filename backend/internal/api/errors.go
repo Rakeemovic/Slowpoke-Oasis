@@ -77,6 +77,7 @@ var statusByError = []struct {
 		tasks.ErrInvalidStatus,
 		tasks.ErrInvalidName,
 		tasks.ErrInvalidAttribute,
+		tasks.ErrInvalidToday,
 	}},
 	{http.StatusUnauthorized, []error{
 		auth.ErrInvalidCredentials,
@@ -135,6 +136,7 @@ var statusByError = []struct {
 		tasks.ErrCategoryArchived,
 		tasks.ErrCategoryLimit,
 		tasks.ErrCategoryNameUsed,
+		tasks.ErrTodayFull,
 	}},
 	{http.StatusTooManyRequests, []error{
 		auth.ErrTooManyAttempts,
