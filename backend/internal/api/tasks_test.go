@@ -207,3 +207,49 @@ func TestTodayOverHTTP(t *testing.T) {
 		t.Errorf("next day = %+v, %v; want empty lists", today, err)
 	}
 }
+
+// Today offers yesterday's open quests and the answer picks some up (rule Q15).
+func TestCarryOverOverHTTP(t *testing.T) {
+	h := newTestHandler(t)
+	_, bob := register(t, h, "bob")
+	var ids []string
+	for _, title := range []string{"a", "b"} {
+		rec := doToken(t, h, http.MethodPost, "/me/tasks", bob, map[string]any{"title": title})
+		id := decodeID(t, rec.Body.Bytes())
+		if rec := doToken(t, h, http.MethodPut, "/me/today/"+id+"?date=2026-12-04", bob, nil); rec.Code != http.StatusNoContent {
+			t.Fatalf("put %s: status %d", title, rec.Code)
+		}
+		ids = append(ids, id)
+	}
+
+	var today todayResponse
+	rec := doToken(t, h, http.MethodGet, "/me/today?date=2026-12-05", bob, nil)
+	if err := json.Unmarshal(rec.Body.Bytes(), &today); err != nil {
+		t.Fatal(err)
+	}
+	if today.CarryOver == nil || today.CarryOver.Date != "2026-12-04" || len(today.CarryOver.Tasks) != 2 {
+		t.Fatalf("carry_over = %+v, want yesterday's two quests", today.CarryOver)
+	}
+
+	answers := []struct {
+		body map[string]any
+		want int
+	}{
+		{map[string]any{"from": "2026-12-03", "task_ids": []string{ids[0]}}, http.StatusConflict},
+		{map[string]any{"from": "2026-12-04", "task_ids": []string{"nope"}}, http.StatusConflict},
+		{map[string]any{"from": "2026-12-04", "task_ids": []string{ids[0]}}, http.StatusNoContent},
+	}
+	for _, a := range answers {
+		if rec := doToken(t, h, http.MethodPost, "/me/today/carry-over?date=2026-12-05", bob, a.body); rec.Code != a.want {
+			t.Errorf("answer %v: status %d, want %d (body %s)", a.body, rec.Code, a.want, rec.Body)
+		}
+	}
+	rec = doToken(t, h, http.MethodGet, "/me/today?date=2026-12-05", bob, nil)
+	today = todayResponse{}
+	if err := json.Unmarshal(rec.Body.Bytes(), &today); err != nil {
+		t.Fatal(err)
+	}
+	if today.CarryOver != nil || len(today.Main) != 1 || today.Main[0].ID != ids[0] {
+		t.Errorf("today after answering = %+v, want only a and no offer", today)
+	}
+}

@@ -166,6 +166,22 @@ type todayResponse struct {
 	Quick       []taskResponse `json:"quick"`
 	OpenMain    int            `json:"open_main"`
 	MaxOpenMain int            `json:"max_open_main"`
+	// CarryOver offers the open quests of an earlier day (rule Q15); null
+	// when there is nothing to offer.
+	CarryOver *carryOverResponse `json:"carry_over"`
+}
+
+// carryOverResponse is the day still having open quests, with those quests.
+type carryOverResponse struct {
+	Date  string         `json:"date"`
+	Tasks []taskResponse `json:"tasks"`
+}
+
+// carryOverRequest answers the offer: the picked quests of day From go on
+// Today, the others back to the backlog.
+type carryOverRequest struct {
+	From    string   `json:"from"`
+	TaskIDs []string `json:"task_ids"`
 }
 
 // GET /me/today?date=
@@ -190,6 +206,14 @@ func (s *Server) todayView(w http.ResponseWriter, r *http.Request) {
 			resp.OpenMain++
 		}
 	}
+	offer, err := s.tasks.CarryOverFor(r.Context(), userID, today)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	if offer.Date != "" {
+		resp.CarryOver = &carryOverResponse{Date: offer.Date, Tasks: taskResponses(offer.Tasks)}
+	}
 	writeJSON(w, http.StatusOK, resp)
 }
 
@@ -202,6 +226,23 @@ func (s *Server) putOnToday(w http.ResponseWriter, r *http.Request) {
 	if today, ok := s.today(w, r); ok {
 		noContentOrFail(w, s.tasks.PutOnToday(r.Context(), userID, r.PathValue("task"), today, s.now()))
 	}
+}
+
+// POST /me/today/carry-over?date=
+func (s *Server) answerCarryOver(w http.ResponseWriter, r *http.Request) {
+	userID, ok := s.requireUser(w, r)
+	if !ok {
+		return
+	}
+	today, ok := s.today(w, r)
+	if !ok {
+		return
+	}
+	var req carryOverRequest
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	noContentOrFail(w, s.tasks.AnswerCarryOver(r.Context(), userID, req.From, today, req.TaskIDs, s.now()))
 }
 
 // DELETE /me/today/{task}

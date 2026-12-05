@@ -62,16 +62,27 @@ func (st taskState) checkSizeChange(ctx context.Context, tx *sql.Tx, userID, id 
 // the transaction that makes the change, so two requests cannot both take
 // the last place.
 func checkTodayRoom(ctx context.Context, tx *sql.Tx, userID, id, today string) error {
+	return checkRoom(ctx, tx, userID, id, today, 1)
+}
+
+// checkRoomFor is checkTodayRoom for adding several main quests at once.
+func checkRoomFor(ctx context.Context, tx *sql.Tx, userID, today string, adding int) error {
+	return checkRoom(ctx, tx, userID, "", today, adding)
+}
+
+// checkRoom fails with ErrTodayFull if adding more main quests to the open
+// ones on Today, apart from the task except, would pass the limit (rule Q13).
+func checkRoom(ctx context.Context, tx *sql.Tx, userID, except, today string, adding int) error {
 	var open int
 	if err := tx.QueryRowContext(ctx, `
 		SELECT COUNT(*) FROM task
 		WHERE user_id = ? AND focus_date = ? AND id <> ?
 		  AND done_at IS NULL AND deleted_at IS NULL AND COALESCE(points, 0) <> ?`,
-		userID, today, id, QuickPoints,
+		userID, today, except, QuickPoints,
 	).Scan(&open); err != nil {
 		return err
 	}
-	if open >= MaxOpenMainQuests {
+	if open+adding > MaxOpenMainQuests {
 		return ErrTodayFull
 	}
 	return nil
