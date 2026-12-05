@@ -137,6 +137,8 @@ var statusByError = []struct {
 		tasks.ErrCategoryLimit,
 		tasks.ErrCategoryNameUsed,
 		tasks.ErrTodayFull,
+		tasks.ErrCarryOverChanged,
+		tasks.ErrNotCarriedOver,
 	}},
 	{http.StatusTooManyRequests, []error{
 		auth.ErrTooManyAttempts,
