@@ -13,7 +13,8 @@ import { potSummary, transactionTitle } from "@/lib/transactions";
 /**
  * One booking in a list. The icon and colour come from the category, so the
  * eye finds "Groceries" without reading. Rows the user cannot change open
- * nothing, so they are not pressable.
+ * nothing, so they are not pressable. `place` goes first in the line below
+ * the title, for lists that mix ledgers and days, such as search results.
  */
 export function TransactionRow({
   tx,
@@ -21,19 +22,21 @@ export function TransactionRow({
   pots,
   showAuthor,
   kind,
+  place,
 }: {
   tx: Transaction;
   categories: Category[];
   pots: Pot[];
   showAuthor: boolean;
   kind?: string;
+  place?: string;
 }) {
   // The API sends signed amounts: money coming in is positive, money going out
   // negative. A transfer between pots of the same ledger changes neither.
   const isTransfer = tx.type === "transfer";
   const title = transactionTitle(tx, categories);
   const category = categories.find((c) => c.id === tx.category_id);
-  const details = [potSummary(tx, pots), showAuthor && (tx.username ?? "Former member"), tx.note].filter(Boolean).join(" · ");
+  const details = [place, potSummary(tx, pots), showAuthor && (tx.username ?? "Former member"), tx.note].filter(Boolean).join(" · ");
   const icon = tx.type === "correction" ? CORRECTION_ICON : category ? categoryIcon(category.name) : TRANSFER_ICON;
   const hue = category ? hueFor(category.id) : NEUTRAL_HUE;
 

@@ -9,7 +9,7 @@ test("the bottom bar leads to home, lists, search and me", async ({ page }) => {
   await expect(page.getByText("All your lists in one place")).toBeVisible();
 
   await page.getByRole("tab", { name: "Search", exact: true }).click();
-  await expect(page.getByText("Search is coming")).toBeVisible();
+  await expect(page.getByText("Search your bookings")).toBeVisible();
 
   await page.getByRole("tab", { name: "Me", exact: true }).click();
   await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();

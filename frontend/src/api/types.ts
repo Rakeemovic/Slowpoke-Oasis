@@ -92,6 +92,11 @@ export interface Transaction {
 }
 
 /** A soft-deleted transaction. It has no can_* flags: the server checks the right when restoring. */
+/** A booking found by the search across all ledgers (rule X23), with the name of its ledger. */
+export interface SearchResult extends Transaction {
+  ledger_name: string;
+}
+
 export interface DeletedTransaction extends Omit<Transaction, "can_edit" | "can_delete"> {
   deleted_at: string;
   /** Who deleted it; null for a member who has left or deleted their account (rule X18). */

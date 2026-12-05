@@ -26,6 +26,7 @@ import type {
   ReserveRate,
   SafeToSpend,
   SavingsGoal,
+  SearchResult,
   Transaction,
   TransactionChange,
   WeeklyReview,
@@ -105,6 +106,9 @@ export const ledgers = {
   createTransaction: (ledgerId: string, tx: NewTransaction | NewPotTransfer) =>
     request<{ id: string; topped_up_cents?: number }>("POST", `/ledgers/${enc(ledgerId)}/transactions`, tx),
 
+  /** Bookings of all the user's ledgers whose text contains the query or whose amount equals it (rule X23). */
+  search: (query: string, page: { limit: number; offset: number }) =>
+    request<SearchResult[]>("GET", `/transactions/search?q=${enc(query)}&limit=${page.limit}&offset=${page.offset}`),
   transaction: (ledgerId: string, id: string) => request<Transaction>("GET", `/ledgers/${enc(ledgerId)}/transactions/${enc(id)}`),
 
   /** Incomes, expenses and transfers between pots; a transfer between ledgers can only be deleted. */
