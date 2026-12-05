@@ -222,11 +222,24 @@ export async function addQuest(page: Page, title: string, size?: string): Promis
   await expect(sheet).toBeHidden();
 }
 
-/** Opens the Quests module from the hub; its backlog lists every quest. */
+/** Opens the Quests module from the hub; it opens on Today, and the pill "Backlog" lists every quest. */
 export async function openQuests(page: Page): Promise<void> {
   await page.getByRole("tab", { name: "Home", exact: true }).click();
   await moduleTile(page, "Quests").click();
-  await expect(page.getByRole("tab", { name: "Backlog", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Pick from backlog" })).toBeVisible();
+}
+
+/** The free door slots on Today; each opens the backlog to pick a quest. */
+export function freeDoors(page: Page): Locator {
+  return page.getByRole("button", { name: /^(Free door|Free slot): pick a / }).filter({ visible: true });
+}
+
+/** On Today, picks a quest from the backlog through "Pick from backlog". */
+export async function pickForToday(page: Page, title: string): Promise<void> {
+  await page.getByRole("button", { name: "Pick from backlog" }).click();
+  const sheet = page.getByRole("dialog", { name: "Pick from backlog" });
+  await sheet.getByRole("button", { name: new RegExp(`^${escape(title)}`) }).click();
+  await expect(sheet).toBeHidden();
 }
 
 /** A quest's row in the backlog: the link that opens it. Hidden screens stay in the DOM. */

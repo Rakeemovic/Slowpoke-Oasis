@@ -25,10 +25,11 @@ export function sizeLabel(points: number | undefined): string | undefined {
 
 /**
  * The line under a quest's title: size, category and due date, whatever is
- * set. The due date is neutral on purpose: no "overdue", no red (concept of
+ * set, and "Today" for a quest on Today outside the Today screen
+ * (`markToday`). The due date is neutral on purpose: no "overdue", no red (concept of
  * the task module: reward, never punish).
  */
-export function questDetails(task: Task, categoryName: string | undefined, now: string): string {
+export function questDetails(task: Task, categoryName: string | undefined, now: string, markToday = true): string {
   const parts: string[] = [];
   const size = sizeLabel(task.points);
   if (size) {
@@ -37,7 +38,7 @@ export function questDetails(task: Task, categoryName: string | undefined, now: 
   if (categoryName) {
     parts.push(categoryName);
   }
-  if (task.focus_date === now && !task.done_at) {
+  if (markToday && task.focus_date === now && !task.done_at) {
     parts.push("Today");
   }
   if (task.due_on && !task.done_at) {

@@ -22,7 +22,7 @@ import { useLexicon } from "@/lib/lexicon";
 
 /**
  * Edits a quest: everything the quick capture leaves out (category, due
- * date, note, courage) and what it already has (title, size). Deleting moves
+ * date, note, courage, being on Today) and what it already has (title, size). Deleting moves
  * the quest to the recycle bin, where it stays for 30 days (rule Q7).
  */
 export default function QuestScreen() {
@@ -58,6 +58,9 @@ function QuestForm({ task, categories }: { task: Task; categories: TaskCategory[
   const [dueOn, setDueOn] = useState(task.due_on ?? "");
   const [note, setNote] = useState(task.note ?? "");
   const [courage, setCourage] = useState(task.is_courage);
+  const date = today();
+  const wasOnToday = task.focus_date === date;
+  const [onToday, setOnToday] = useState(wasOnToday);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string>();
 
@@ -76,12 +79,20 @@ function QuestForm({ task, categories }: { task: Task; categories: TaskCategory[
     }
     setBusy(true);
     try {
+      // Taken off Today first, so a new size never counts against its limit (rule Q13).
+      if (wasOnToday && !onToday) {
+        await tasks.takeOffToday(task.id);
+      }
       // "" and 0 remove an optional value.
       await tasks.update(
         task.id,
         { title: trimmed, points, category_id: categoryId, due_on: due, note: note.trim(), is_courage: courage },
-        today(),
+        date,
       );
+      // Put on Today last, with its new size.
+      if (!wasOnToday && onToday) {
+        await tasks.putOnToday(task.id, date);
+      }
       toast.success(`${t("quest")} saved`);
       router.back();
     } catch (e) {
@@ -111,6 +122,15 @@ function QuestForm({ task, categories }: { task: Task; categories: TaskCategory[
         autoCapitalize="none"
       />
       <FormField label="Note (optional)" value={note} onChangeText={setNote} multiline className="h-24 py-3" />
+      {/* Only an open quest can go on Today (rule Q12). */}
+      {task.done_at === null && (
+        <SwitchRow
+          label="On Today"
+          description={`Pick it for today. At most 3 open ${t("mainQuests").toLowerCase()} fit; XS always does.`}
+          checked={onToday}
+          onCheckedChange={setOnToday}
+        />
+      )}
       <SwitchRow
         label="Takes courage"
         description={`Mark ${t("quests").toLowerCase()} you keep putting off.`}

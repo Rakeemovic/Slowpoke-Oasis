@@ -3,6 +3,7 @@ import { Check, ChevronRight } from "lucide-react-native";
 import { Pressable, View } from "react-native";
 
 import type { Task } from "@/api/types";
+import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { moduleHue } from "@/lib/hues";
@@ -13,19 +14,22 @@ const HUE = moduleHue("quests");
 /**
  * One quest in a list: a round check box to tick it off (or open it again)
  * and the rest of the row, which opens the quest to edit it. Two targets in
- * one row, so ticking a quest off never opens it by mistake.
+ * one row, so ticking a quest off never opens it by mistake. On Today an
+ * open quest also has "Later", which returns it to the backlog.
  */
 export function QuestRow({
   task,
   details,
   busy,
   onToggle,
+  onLater,
 }: {
   task: Task;
   /** Size, category and dates, see questDetails. */
   details: string;
   busy: boolean;
   onToggle: () => void;
+  onLater?: () => void;
 }) {
   const done = task.done_at !== null;
   return (
@@ -61,9 +65,14 @@ export function QuestRow({
               </Text>
             )}
           </View>
-          <Icon as={ChevronRight} size={18} className="text-muted-foreground" />
+          {!onLater && <Icon as={ChevronRight} size={18} className="text-muted-foreground" />}
         </Pressable>
       </Link>
+      {onLater && !done && (
+        <Button variant="ghost" size="sm" onPress={onLater} disabled={busy} aria-label={`Later: ${task.title}`} className="mr-2">
+          <Text className="text-muted-foreground">Later</Text>
+        </Button>
+      )}
     </View>
   );
 }

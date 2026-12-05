@@ -20,7 +20,7 @@ test("the hub leads to every module and to search", async ({ page }) => {
 
   await visit(page, "Quests", async () => {
     await expect(page.getByRole("heading", { name: "Quests", exact: true })).toBeVisible();
-    await expect(page.getByText("Your backlog is empty").filter({ visible: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Pick from backlog" })).toBeVisible();
   });
   for (const tile of ["Shopping", "Oasis"]) {
     await visit(page, tile, async () => {

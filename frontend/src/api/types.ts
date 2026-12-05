@@ -588,3 +588,21 @@ export interface TaskCategory {
   archived: boolean;
   task_count: number;
 }
+
+/** The open quests of an earlier day, offered to be picked up again (rule Q15). */
+export interface CarryOver {
+  date: string;
+  tasks: Task[];
+}
+
+/** The quests on Today (rule Q14): open ones first, then done ones. */
+export interface TodayView {
+  date: string;
+  /** Main quests: every size but XS, also without a size. */
+  main: Task[];
+  /** Quick quests (XS). */
+  quick: Task[];
+  open_main: number;
+  max_open_main: number;
+  carry_over: CarryOver | null;
+}
