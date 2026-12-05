@@ -3,6 +3,7 @@ import { useState } from "react";
 import { auth } from "@/api/endpoints";
 import { ErrorMessage } from "@/components/error-message";
 import { FormField } from "@/components/form-field";
+import { GameTermsCard } from "@/components/game-terms-card";
 import { ReviewDayCard } from "@/components/review-day-card";
 import { Screen } from "@/components/screen";
 import { Button } from "@/components/ui/button";
@@ -10,7 +11,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Text } from "@/components/ui/text";
 import { errorMessage } from "@/lib/errors";
 
-/** Account settings: the day of the weekly review and the password. */
+/** Account settings: the day of the weekly review, the wording and the password. */
 export default function AccountScreen() {
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -37,6 +38,7 @@ export default function AccountScreen() {
   return (
     <Screen>
       <ReviewDayCard />
+      <GameTermsCard />
       <Card>
         <CardHeader>
           <CardTitle>Change password</CardTitle>

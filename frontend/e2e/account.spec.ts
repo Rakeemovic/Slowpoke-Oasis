@@ -95,3 +95,20 @@ test("the recovery code can be copied to the clipboard", async ({ page, context 
   await expect(page.getByRole("button", { name: "Copied" })).toBeVisible();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(code);
 });
+
+test("game terms can be switched off on this device", async ({ page }) => {
+  await register(page, uniqueUsername("acc"));
+  await page.getByRole("link", { name: "Account", exact: true }).click();
+
+  const gameTerms = page.getByRole("switch", { name: "Game terms" });
+  await expect(gameTerms).toBeChecked();
+  await expect(page.getByText(/“Quest” and “Guild”/)).toBeVisible();
+
+  await gameTerms.click();
+  await expect(gameTerms).not.toBeChecked();
+  await expect(page.getByText(/“Task” and “Household”/)).toBeVisible();
+
+  // The choice belongs to the device and survives a reload.
+  await page.reload();
+  await expect(gameTerms).not.toBeChecked();
+});

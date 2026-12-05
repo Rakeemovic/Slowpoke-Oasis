@@ -49,6 +49,16 @@ due payments, bookings), **Budget**, **Pots** and **More** (transfer, move,
 reconcile, recurring payments, categories, members, deleted bookings).
 Forms and details open on top of the tabs with a back button.
 
+## Wording
+
+UI texts are written in English directly in the code. The one exception are
+the brand terms of the game world (Oasis, Guild, Quest, Coins, …): they live
+in `src/lib/lexicon.ts`, each with a game word and a plain neutral word, and
+screens read them through `useLexicon()`. Under Account, "Game terms" switches
+between the two on this device; game terms are the default. Add a new brand
+term to the lexicon before a screen uses it, and never write one out in a
+screen.
+
 ## Libraries
 
 - Components: shadcn via React Native Reusables (`src/components/ui/`).
