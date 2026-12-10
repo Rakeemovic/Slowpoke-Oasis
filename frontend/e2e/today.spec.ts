@@ -166,3 +166,33 @@ test("the energy check-in sorts bigger quests out of the way, never out of reach
   await expect(sheet.getByRole("button", { name: /^Attic/ })).toBeVisible();
   await expect(bigger).toHaveCount(0);
 });
+
+test("a first step stands in for its quest on Today until it is checked off", async ({ page }) => {
+  await register(page, uniqueUsername("step"));
+  await addQuest(page, "Taxes", "L");
+  await openQuests(page);
+  await pickForToday(page, "Taxes");
+
+  // Entered in the edit screen only.
+  await questRow(page, "Taxes").click();
+  await page.getByLabel("First step (optional, under 2 minutes)").fill("Open the folder");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+
+  // Today shows the step large and the quest small; its box ticks off only the step.
+  const step = page.getByRole("checkbox", { name: "First step: Open the folder" });
+  await expect(step).toBeVisible();
+  await expect(questRow(page, "Taxes")).toContainText("Open the folder");
+  await step.click();
+  await expect(step).toBeHidden();
+  const quest = page.getByRole("checkbox", { name: "Taxes", exact: true }).filter({ visible: true });
+  await expect(quest).toHaveAttribute("aria-checked", "false");
+  await expect(questRow(page, "Taxes")).not.toContainText("Open the folder");
+
+  // The edit screen shows the check and can clear it again.
+  await questRow(page, "Taxes").click();
+  const done = page.getByRole("switch", { name: "First step done" });
+  await expect(done).toBeChecked();
+  await done.click();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByRole("checkbox", { name: "First step: Open the folder" })).toBeVisible();
+});
