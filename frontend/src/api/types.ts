@@ -647,6 +647,28 @@ export interface Coins {
   attributes: Record<Attribute, number>;
 }
 
+/** The three courses of the teahouse; they only group the menu (rule G8). */
+export type Course = "tea" | "meal" | "sweets";
+
+/** A reward of the teahouse with its price in coins (rule G8). */
+export interface Reward {
+  id: string;
+  name: string;
+  course: Course;
+  price: number;
+}
+
+export type RewardInput = Omit<Reward, "id">;
+
+/** A redeemed reward; it can be undone on its own day (rule G11). */
+export interface Redemption {
+  id: string;
+  name: string;
+  price: number;
+  redeemed_on: string;
+  can_undo: boolean;
+}
+
 /** The six character attributes (decided in #61). */
 export type Attribute = "strength" | "dexterity" | "constitution" | "intelligence" | "wisdom" | "charisma";
 

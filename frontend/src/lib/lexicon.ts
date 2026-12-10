@@ -50,6 +50,10 @@ const TERMS = {
   charisma: { game: "Charisma", neutral: "People" },
   waypoint: { game: "Waypoint", neutral: "Milestone" },
   teahouse: { game: "Teahouse", neutral: "Rewards" },
+  // The three courses of the teahouse (#65).
+  tea: { game: "Tea", neutral: "Small treats" },
+  meal: { game: "Meal", neutral: "Treats" },
+  sweets: { game: "Sweets", neutral: "Big treats" },
   findsShelf: { game: "Finds shelf", neutral: "Achievements" },
   campfire: { game: "Campfire", neutral: "Weekly check-in" },
   weeklyRest: { game: "Weekly rest", neutral: "Weekly check-in" },
