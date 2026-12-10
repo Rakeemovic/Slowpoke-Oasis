@@ -20,20 +20,28 @@ const (
 	ReasonSubtask = "subtask"
 	// ReasonWardenBonus is paid when all subtasks of a warden are done.
 	ReasonWardenBonus = "warden_bonus"
+	// ReasonStreakBonus is paid when all routine quests of a week are done.
+	ReasonStreakBonus = "streak_bonus"
 )
 
 // WardenBonus is what a warden pays once all its subtasks are done: the
 // next step of the Fibonacci scale after XXL (decided 2026-12-10, rule G2).
 const WardenBonus = 21
 
-// Credit is one reward for a user. TaskID and SubtaskID name its cause; they
-// make sure the same cause pays only once (rule G4).
+// MaxStreakBonus caps the streak bonus: streak weeks in coins, at most 5
+// (decided 2026-12-04, rule Q30).
+const MaxStreakBonus = 5
+
+// Credit is one reward for a user. TaskID, SubtaskID and WeekOf (a Monday,
+// for the streak bonus) name its cause; they make sure the same cause pays
+// only once (rule G4).
 type Credit struct {
 	UserID    string
 	Amount    int
 	Reason    string
 	TaskID    string
 	SubtaskID string
+	WeekOf    string
 }
 
 // CreditOnce books c in tx unless its cause has already paid. It returns
@@ -41,12 +49,14 @@ type Credit struct {
 // keeps the attribute and courage mark of c's task as they are now (rule G7).
 func CreditOnce(ctx context.Context, tx *sql.Tx, c Credit, now time.Time) (int, error) {
 	res, err := tx.ExecContext(ctx, `
-		INSERT INTO coin_entry (id, user_id, amount, reason, task_id, subtask_id, attribute, is_courage, created_at)
-		VALUES (?, ?, ?, ?, NULLIF(?, ''), NULLIF(?, ''),
+		INSERT INTO coin_entry (id, user_id, amount, reason, task_id, subtask_id, week_of, attribute, is_courage,
+		                        created_at)
+		VALUES (?, ?, ?, ?, NULLIF(?, ''), NULLIF(?, ''), NULLIF(?, ''),
 			(SELECT c.attribute FROM task t JOIN task_category c ON c.id = t.category_id WHERE t.id = ?),
 			COALESCE((SELECT is_courage FROM task WHERE id = ?), 0), ?)
 		ON CONFLICT DO NOTHING`,
-		store.NewID(), c.UserID, c.Amount, c.Reason, c.TaskID, c.SubtaskID, c.TaskID, c.TaskID, store.Timestamp(now))
+		store.NewID(), c.UserID, c.Amount, c.Reason, c.TaskID, c.SubtaskID, c.WeekOf, c.TaskID, c.TaskID,
+		store.Timestamp(now))
 	if err != nil {
 		return 0, err
 	}
@@ -75,10 +85,12 @@ type Summary struct {
 var attributes = []string{"strength", "dexterity", "constitution", "intelligence", "wisdom", "charisma"}
 
 // Paid is what a completion paid: the coins, and the level they reached if
-// it is a new one (0 otherwise).
+// it is a new one (0 otherwise). StreakBonus is the part of Coins that is
+// the weekly streak bonus (rule Q30).
 type Paid struct {
 	Coins        int
 	LevelReached int
+	StreakBonus  int
 }
 
 // Settle turns the coins just credited in tx into a Paid, with the new

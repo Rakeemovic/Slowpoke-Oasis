@@ -55,11 +55,13 @@ func orNotFound(err, notFound error) error {
 }
 
 // RemoveUserData permanently removes a user's tasks and task categories, as
-// part of deleting the account in tx (rule Q11), and their routines.
+// part of deleting the account in tx (rule Q11), and their routines and rest
+// weeks.
 func RemoveUserData(ctx context.Context, tx *sql.Tx, userID string) error {
 	for _, q := range []string{
 		`DELETE FROM task WHERE user_id = ?`,
 		`DELETE FROM routine WHERE user_id = ?`,
+		`DELETE FROM rest_week WHERE user_id = ?`,
 		`DELETE FROM task_category WHERE user_id = ?`,
 	} {
 		if _, err := tx.ExecContext(ctx, q, userID); err != nil {

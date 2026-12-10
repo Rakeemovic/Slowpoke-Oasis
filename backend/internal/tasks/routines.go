@@ -320,18 +320,12 @@ func generateOccurrences(ctx context.Context, tx *sql.Tx, userID, today string, 
 
 	ts := store.Timestamp(now)
 	for _, r := range routines {
-		start, err := time.Parse(time.DateOnly, r.StartsOn)
+		sched, err := scheduleOf(r)
 		if err != nil {
 			return err
 		}
-		// Whole weeks between both Mondays; odd ones are skipped every other week.
-		weeks := int(monday.Sub(mondayOf(start)).Hours()/24) / 7
-		if r.EveryOtherWeek && weeks%2 != 0 {
-			continue
-		}
-		mask, _ := weekdayMask(r.Weekdays)
 		for d := monday; !d.After(day); d = d.AddDate(0, 0, 1) {
-			if d.Before(start) || mask&(1<<(isoWeekday(d)-1)) == 0 {
+			if !sched.dueOn(d) {
 				continue
 			}
 			if _, err := tx.ExecContext(ctx, `

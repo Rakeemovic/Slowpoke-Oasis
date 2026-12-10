@@ -259,6 +259,7 @@ func (s *Store) CompleteSubtask(ctx context.Context, userID, taskID, id string, 
 			`SELECT COUNT(*) FROM subtask WHERE task_id = ? AND done_at IS NULL`, taskID).Scan(&open); err != nil {
 			return err
 		}
+		var streakBonus int
 		if open == 0 {
 			taskDone = true
 			if err := setTaskDone(ctx, tx, userID, taskID, st, true, "", ts); err != nil {
@@ -268,9 +269,13 @@ func (s *Store) CompleteSubtask(ctx context.Context, userID, taskID, id string, 
 			if err != nil {
 				return err
 			}
-			coins += bonus
+			if streakBonus, err = rewardStreak(ctx, tx, userID, st.routineOn, now); err != nil {
+				return err
+			}
+			coins += bonus + streakBonus
 		}
 		paid, err = rewards.Settle(ctx, tx, userID, coins)
+		paid.StreakBonus = streakBonus
 		return err
 	})
 	return taskDone, paid, err

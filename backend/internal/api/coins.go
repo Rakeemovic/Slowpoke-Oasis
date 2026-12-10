@@ -19,14 +19,16 @@ type coinsResponse struct {
 }
 
 // paidResponse is what a completion paid. level_reached is left out unless
-// the coins reached a new level.
+// the coins reached a new level; streak_bonus, the part of coins that is the
+// weekly streak bonus (rule Q30), unless one was paid.
 type paidResponse struct {
 	Coins        int `json:"coins"`
 	LevelReached int `json:"level_reached,omitempty"`
+	StreakBonus  int `json:"streak_bonus,omitempty"`
 }
 
 func newPaidResponse(p rewards.Paid) paidResponse {
-	return paidResponse{Coins: p.Coins, LevelReached: p.LevelReached}
+	return paidResponse{Coins: p.Coins, LevelReached: p.LevelReached, StreakBonus: p.StreakBonus}
 }
 
 // GET /me/coins

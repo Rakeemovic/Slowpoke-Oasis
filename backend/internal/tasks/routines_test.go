@@ -71,8 +71,9 @@ func TestRoutineQuestsAreGeneratedOnceUpToToday(t *testing.T) {
 	}
 	completeTask(t, s, saturday.ID)
 	sameDays(t, routineDays(t, s, today), "2026-12-05")
-	if sum, _ := rewards.New(s.db).Summary(ctx, "u1"); sum.XP != 4 {
-		t.Errorf("XP = %d, want 4", sum.XP)
+	// 2 + 2, and 1 streak bonus: both quests of the week are done (rule Q30).
+	if sum, _ := rewards.New(s.db).Summary(ctx, "u1"); sum.XP != 5 {
+		t.Errorf("XP = %d, want 5", sum.XP)
 	}
 
 	// Next week: last week's quests are gone from Today, Monday's is new.
