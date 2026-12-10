@@ -6,6 +6,7 @@ import { tasks } from "@/api/endpoints";
 import type { Task } from "@/api/types";
 import { CarryOverCard } from "@/components/carry-over-card";
 import { ErrorMessage } from "@/components/error-message";
+import { KindButton, Segmented } from "@/components/kind-button";
 import { ListSection } from "@/components/list";
 import { PickQuestSheet } from "@/components/pick-quest-sheet";
 import { QuestRow } from "@/components/quest-row";
@@ -17,6 +18,7 @@ import { Text } from "@/components/ui/text";
 import { useLoader } from "@/hooks/use-loader";
 import { useQuestActions } from "@/hooks/use-quest-actions";
 import { today } from "@/lib/dates";
+import { ENERGY_LEVELS, useEnergy, type Energy } from "@/lib/energy";
 import { moduleHue } from "@/lib/hues";
 import { useLexicon } from "@/lib/lexicon";
 import { questDetails } from "@/lib/quests";
@@ -30,7 +32,8 @@ const loadCategories = () => tasks.categories();
  * Today, the door choice: three doors for the main quests of the day and the
  * side chambers (quick quests, XS) below. A free door opens the backlog to
  * pick a quest. Nothing here is ever red or overdue: an open quest of an
- * earlier day is offered again at the top instead (rule Q15).
+ * earlier day is offered again at the top instead (rule Q15). The optional
+ * energy check-in at the top sorts the backlog when picking (#51).
  */
 export default function TodayScreen() {
   const { t } = useLexicon();
@@ -39,6 +42,8 @@ export default function TodayScreen() {
   const { data: categories } = useLoader(loadCategories);
   const { busyId, toggle, putOnToday, later } = useQuestActions(view.reload);
   const [picking, setPicking] = useState(false);
+  // Before the first load the app's today stands in; the screen then uses the server's date.
+  const [energy, setEnergy] = useEnergy(view.data?.date ?? today());
 
   const categoryNames = useMemo(() => new Map(categories?.map((c) => [c.id, c.name])), [categories]);
 
@@ -66,6 +71,8 @@ export default function TodayScreen() {
 
   return (
     <Screen>
+      <EnergyCheckIn energy={energy} onChange={setEnergy} />
+
       {offer && (
         // A new offer (another day) starts with its own preselection.
         <CarryOverCard key={offer.date} offer={offer} date={date} room={room} onAnswered={() => void view.reload()} />
@@ -99,6 +106,7 @@ export default function TodayScreen() {
         open={picking}
         date={date}
         full={room === 0}
+        energy={energy}
         onClose={() => setPicking(false)}
         onPick={(task) => {
           setPicking(false);
@@ -120,5 +128,24 @@ function FreeDoor({ label, quest, onPress }: { label: string; quest: string; onP
       <Icon as={DoorOpen} size={20} className={HUE.icon} />
       <Text className="font-medium text-muted-foreground">{`${label}: pick one from the backlog`}</Text>
     </Pressable>
+  );
+}
+
+/**
+ * Low · Normal · High, with nothing chosen at first. Tapping the chosen level
+ * again clears it; without a level nothing is sorted out.
+ */
+function EnergyCheckIn({ energy, onChange }: { energy: Energy | null; onChange: (energy: Energy | null) => void }) {
+  return (
+    <View className="gap-2">
+      <Text variant="overline" role="heading" aria-level={2} className="px-1">
+        Energy today
+      </Text>
+      <Segmented hue={HUE} none={energy === null}>
+        {ENERGY_LEVELS.map(({ value, label }) => (
+          <KindButton key={value} label={label} active={energy === value} onPress={() => onChange(energy === value ? null : value)} />
+        ))}
+      </Segmented>
+    </View>
   );
 }
