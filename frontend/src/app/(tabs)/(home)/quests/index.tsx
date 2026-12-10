@@ -1,3 +1,4 @@
+import { router } from "expo-router";
 import { DoorOpen } from "lucide-react-native";
 import { useCallback, useMemo, useState } from "react";
 import { Pressable, View } from "react-native";
@@ -19,6 +20,7 @@ import { useLoader } from "@/hooks/use-loader";
 import { useQuestActions } from "@/hooks/use-quest-actions";
 import { today } from "@/lib/dates";
 import { ENERGY_LEVELS, useEnergy, type Energy } from "@/lib/energy";
+import { DEFAULT_FOCUS_MINUTES, isFocusing, startFocus } from "@/lib/focus";
 import { moduleHue } from "@/lib/hues";
 import { useLexicon } from "@/lib/lexicon";
 import { questDetails } from "@/lib/quests";
@@ -77,6 +79,8 @@ export default function TodayScreen() {
         onLater={task.routine_id ? undefined : () => void later(task)}
         onFirstStep={() => void checkFirstStep(task)}
         onNextStep={() => void checkNextStep(task)}
+        timing={isFocusing(task.id)}
+        onTimer={() => openFocus(task.id)}
       />
     );
   };
@@ -134,6 +138,14 @@ export default function TodayScreen() {
       />
     </Screen>
   );
+}
+
+/** Starts 10 minutes of focus on the quest, unless they already run, and opens the timer (#58). */
+function openFocus(questId: string) {
+  if (!isFocusing(questId)) {
+    startFocus(questId, DEFAULT_FOCUS_MINUTES);
+  }
+  router.push({ pathname: "/focus/[questId]", params: { questId } });
 }
 
 /** "Streak: 3 weeks", and the rest week if the user rests (rules Q28, Q29). */

@@ -20,6 +20,7 @@ export function CircularProgress({
   trackColor,
   size = 64,
   strokeWidth = 7,
+  cap = "round",
   className,
   children,
 }: {
@@ -28,6 +29,8 @@ export function CircularProgress({
   trackColor: string;
   size?: number;
   strokeWidth?: number;
+  /** "butt" with strokeWidth = size / 2 draws a pie instead of a ring. */
+  cap?: "round" | "butt";
   className?: string;
   children?: ReactNode;
 }) {
@@ -55,7 +58,7 @@ export function CircularProgress({
           r={radius}
           stroke={color}
           strokeWidth={strokeWidth}
-          strokeLinecap="round"
+          strokeLinecap={cap}
           fill="none"
           strokeDasharray={`${circumference} ${circumference}`}
           animatedProps={animatedProps}

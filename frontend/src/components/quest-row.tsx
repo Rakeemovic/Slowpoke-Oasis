@@ -1,5 +1,5 @@
 import { Link } from "expo-router";
-import { Check, ChevronRight, Shield } from "lucide-react-native";
+import { Check, ChevronRight, Shield, Timer } from "lucide-react-native";
 import { Pressable, View } from "react-native";
 
 import type { Task } from "@/api/types";
@@ -20,7 +20,8 @@ const HUE = moduleHue("quests");
  * unchecked first step stands in for the quest: large, with the quest's title
  * small above it; its check box checks off only the step. Once the first step
  * is done, the next open subtask takes its place the same way (rule Q22). A
- * warden carries a shield and its name in the line below.
+ * warden carries a shield and its name in the line below. `onTimer` adds a
+ * button for the focus timer (#58), highlighted while it runs.
  */
 export function QuestRow({
   task,
@@ -30,6 +31,8 @@ export function QuestRow({
   onLater,
   onFirstStep,
   onNextStep,
+  onTimer,
+  timing,
 }: {
   task: Task;
   /** Size, category and dates, see questDetails. */
@@ -41,6 +44,9 @@ export function QuestRow({
   onFirstStep?: () => void;
   /** Shows the next open subtask instead of the quest (Today only). */
   onNextStep?: () => void;
+  /** Starts the focus timer, or opens it while it runs (`timing`). */
+  onTimer?: () => void;
+  timing?: boolean;
 }) {
   const { t } = useLexicon();
   const done = task.done_at !== null;
@@ -89,6 +95,16 @@ export function QuestRow({
           {!onLater && <Icon as={ChevronRight} size={18} className="text-muted-foreground" />}
         </Pressable>
       </Link>
+      {onTimer && !done && (
+        <Button
+          variant="ghost"
+          size="icon"
+          onPress={onTimer}
+          aria-label={`${timing ? "Focus timer running" : "Start 10 min"}: ${task.title}`}>
+          {/* Only colours change between the states (NativeWind, see KindButton). */}
+          <Icon as={Timer} size={20} className={timing ? HUE.icon : "text-muted-foreground"} />
+        </Button>
+      )}
       {onLater && !done && (
         <Button variant="ghost" size="sm" onPress={onLater} disabled={busy} aria-label={`Later: ${task.title}`} className="mr-2">
           <Text className="text-muted-foreground">Later</Text>
@@ -102,7 +118,7 @@ export function QuestRow({
  * The step Today shows instead of the quest: the unchecked first step, then
  * the next open subtask (rule Q22). Only when the list offers to check it off.
  */
-function currentStep(task: Task, onFirstStep?: () => void, onNextStep?: () => void) {
+export function currentStep(task: Task, onFirstStep?: () => void, onNextStep?: () => void) {
   if (onFirstStep && task.first_step && task.first_step_done_at === null) {
     return { label: "First step", title: task.first_step, check: onFirstStep };
   }
