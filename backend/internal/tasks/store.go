@@ -1,5 +1,5 @@
 // Package tasks contains the business rules for personal tasks ("quests" in
-// game mode) and their categories (rules Q1-Q11).
+// game mode), their subtasks and categories (rules Q1-Q20).
 package tasks
 
 import (
