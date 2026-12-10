@@ -81,6 +81,7 @@ export default function TodayScreen() {
         onNextStep={() => void checkNextStep(task)}
         timing={isFocusing(task.id)}
         onTimer={() => openFocus(task.id)}
+        progress
       />
     );
   };

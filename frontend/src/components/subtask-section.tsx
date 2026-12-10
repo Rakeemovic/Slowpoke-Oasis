@@ -8,6 +8,7 @@ import type { Subtask, Task } from "@/api/types";
 import { ChoicePicker } from "@/components/choice-picker";
 import { ErrorMessage } from "@/components/error-message";
 import { FormField } from "@/components/form-field";
+import { HeadStartBar } from "@/components/head-start-bar";
 import { SortableList } from "@/components/sortable-list";
 import { SwitchRow } from "@/components/switch-row";
 import { Button } from "@/components/ui/button";
@@ -93,6 +94,13 @@ export function SubtaskSection({ task, onTaskChanged }: { task: Task; onTaskChan
           description={`A big ${t("quest").toLowerCase()}: its steps get sizes of their own.`}
           checked={task.is_warden}
           onCheckedChange={(on) => void run(() => tasks.update(task.id, { is_warden: on }, today()), true)}
+        />
+      )}
+      {steps.length > 0 && (
+        <HeadStartBar
+          stepsDone={steps.filter((s) => s.done_at !== null).length}
+          steps={steps.length}
+          complete={done}
         />
       )}
       {loading && !data && <ActivityIndicator />}

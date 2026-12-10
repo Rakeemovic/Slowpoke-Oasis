@@ -3,6 +3,7 @@ import { Check, ChevronRight, Shield, Timer } from "lucide-react-native";
 import { Pressable, View } from "react-native";
 
 import type { Task } from "@/api/types";
+import { HeadStartBar } from "@/components/head-start-bar";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
@@ -33,6 +34,7 @@ export function QuestRow({
   onNextStep,
   onTimer,
   timing,
+  progress,
 }: {
   task: Task;
   /** Size, category and dates, see questDetails. */
@@ -47,68 +49,80 @@ export function QuestRow({
   /** Starts the focus timer, or opens it while it runs (`timing`). */
   onTimer?: () => void;
   timing?: boolean;
+  /** Shows the progress bar with a head start below a quest with steps (Today, #60). */
+  progress?: boolean;
 }) {
   const { t } = useLexicon();
   const done = task.done_at !== null;
   const step = done ? undefined : currentStep(task, onFirstStep, onNextStep);
   return (
-    <View className="min-h-14 flex-row items-center">
-      <Pressable
-        role="checkbox"
-        aria-checked={done}
-        aria-label={step ? `${step.label}: ${step.title}` : task.title}
-        disabled={busy}
-        onPress={step?.check ?? onToggle}
-        hitSlop={4}
-        className="h-14 w-14 items-center justify-center active:bg-accent web:hover:bg-accent/50">
-        <View
-          className={cn(
-            "h-6 w-6 items-center justify-center rounded-full border-2",
-            // Only colours change between the states (NativeWind, see KindButton).
-            done ? cn(HUE.border, HUE.fill) : "border-muted-foreground bg-transparent",
-          )}>
-          {done && <Icon as={Check} size={14} className="text-primary-foreground" />}
-        </View>
-      </Pressable>
-      <Link href={{ pathname: "/quests/[questId]", params: { questId: task.id } }} asChild>
+    <View>
+      <View className="min-h-14 flex-row items-center">
         <Pressable
-          role="link"
-          className="min-h-14 flex-1 flex-row items-center gap-3 py-3 pr-4 active:bg-accent web:hover:bg-accent/50">
-          <View className="flex-1 gap-0.5">
-            {!!step && (
-              <Text variant="muted" className="text-xs" numberOfLines={1}>
-                {task.title}
-              </Text>
-            )}
-            <Text className={cn("font-medium", done && "text-muted-foreground line-through")} numberOfLines={2}>
-              {step?.title ?? task.title}
-            </Text>
-            {(task.is_warden || !!details) && (
-              <View className="flex-row items-center gap-1">
-                {task.is_warden && <Icon as={Shield} size={14} className={HUE.icon} />}
-                <Text variant="muted" numberOfLines={1} className="flex-1">
-                  {[task.is_warden && t("warden"), details].filter(Boolean).join(" · ")}
-                </Text>
-              </View>
-            )}
+          role="checkbox"
+          aria-checked={done}
+          aria-label={step ? `${step.label}: ${step.title}` : task.title}
+          disabled={busy}
+          onPress={step?.check ?? onToggle}
+          hitSlop={4}
+          className="h-14 w-14 items-center justify-center active:bg-accent web:hover:bg-accent/50">
+          <View
+            className={cn(
+              "h-6 w-6 items-center justify-center rounded-full border-2",
+              // Only colours change between the states (NativeWind, see KindButton).
+              done ? cn(HUE.border, HUE.fill) : "border-muted-foreground bg-transparent",
+            )}>
+            {done && <Icon as={Check} size={14} className="text-primary-foreground" />}
           </View>
-          {!onLater && <Icon as={ChevronRight} size={18} className="text-muted-foreground" />}
         </Pressable>
-      </Link>
-      {onTimer && !done && (
-        <Button
-          variant="ghost"
-          size="icon"
-          onPress={onTimer}
-          aria-label={`${timing ? "Focus timer running" : "Start 10 min"}: ${task.title}`}>
-          {/* Only colours change between the states (NativeWind, see KindButton). */}
-          <Icon as={Timer} size={20} className={timing ? HUE.icon : "text-muted-foreground"} />
-        </Button>
-      )}
-      {onLater && !done && (
-        <Button variant="ghost" size="sm" onPress={onLater} disabled={busy} aria-label={`Later: ${task.title}`} className="mr-2">
-          <Text className="text-muted-foreground">Later</Text>
-        </Button>
+        <Link href={{ pathname: "/quests/[questId]", params: { questId: task.id } }} asChild>
+          <Pressable
+            role="link"
+            className="min-h-14 flex-1 flex-row items-center gap-3 py-3 pr-4 active:bg-accent web:hover:bg-accent/50">
+            <View className="flex-1 gap-0.5">
+              {!!step && (
+                <Text variant="muted" className="text-xs" numberOfLines={1}>
+                  {task.title}
+                </Text>
+              )}
+              <Text className={cn("font-medium", done && "text-muted-foreground line-through")} numberOfLines={2}>
+                {step?.title ?? task.title}
+              </Text>
+              {(task.is_warden || !!details) && (
+                <View className="flex-row items-center gap-1">
+                  {task.is_warden && <Icon as={Shield} size={14} className={HUE.icon} />}
+                  <Text variant="muted" numberOfLines={1} className="flex-1">
+                    {[task.is_warden && t("warden"), details].filter(Boolean).join(" · ")}
+                  </Text>
+                </View>
+              )}
+            </View>
+            {!onLater && <Icon as={ChevronRight} size={18} className="text-muted-foreground" />}
+          </Pressable>
+        </Link>
+        {onTimer && !done && (
+          <Button
+            variant="ghost"
+            size="icon"
+            onPress={onTimer}
+            aria-label={`${timing ? "Focus timer running" : "Start 10 min"}: ${task.title}`}>
+            {/* Only colours change between the states (NativeWind, see KindButton). */}
+            <Icon as={Timer} size={20} className={timing ? HUE.icon : "text-muted-foreground"} />
+          </Button>
+        )}
+        {onLater && !done && (
+          <Button variant="ghost" size="sm" onPress={onLater} disabled={busy} aria-label={`Later: ${task.title}`} className="mr-2">
+            <Text className="text-muted-foreground">Later</Text>
+          </Button>
+        )}
+      </View>
+      {progress && task.subtask_count > 0 && (
+        <HeadStartBar
+          stepsDone={task.subtasks_done}
+          steps={task.subtask_count}
+          complete={done}
+          className="-mt-1 mb-3 ml-14 mr-4"
+        />
       )}
     </View>
   );
