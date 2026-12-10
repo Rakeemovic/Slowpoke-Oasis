@@ -48,6 +48,11 @@ type Task struct {
 	CategoryID string
 	DueOn      string
 	IsCourage  bool
+	// IsWarden marks a big task whose subtasks carry sizes (rule Q16).
+	IsWarden bool
+	// SubtaskCount and SubtasksDone count the task's subtasks (rule Q17).
+	SubtaskCount int
+	SubtasksDone int
 	// FocusDate is the day the task is on Today (rule Q12), or empty.
 	FocusDate string
 	// DoneAt is when the task was completed, empty while it is open.
@@ -72,6 +77,7 @@ type NewTask struct {
 	CategoryID string
 	DueOn      string
 	IsCourage  bool
+	IsWarden   bool
 }
 
 // TaskPatch changes a task. Nil fields stay unchanged; an empty string or 0
@@ -86,6 +92,7 @@ type TaskPatch struct {
 	CategoryID *string
 	DueOn      *string
 	IsCourage  *bool
+	IsWarden   *bool
 }
 
 // Status selects tasks in a list.
@@ -145,12 +152,14 @@ func nullIfZero(v int) any {
 // taskColumns lists the columns of a Task for queries on task t; scanTargets
 // returns the matching targets.
 const taskColumns = `t.id, t.title, COALESCE(t.note, ''), COALESCE(t.points, 0),
-	COALESCE(t.category_id, ''), COALESCE(t.due_on, ''), t.is_courage, COALESCE(t.focus_date, ''),
-	COALESCE(t.done_at, ''), t.created_at, t.updated_at`
+	COALESCE(t.category_id, ''), COALESCE(t.due_on, ''), t.is_courage, t.is_warden,
+	(SELECT COUNT(*) FROM subtask s WHERE s.task_id = t.id),
+	(SELECT COUNT(*) FROM subtask s WHERE s.task_id = t.id AND s.done_at IS NOT NULL),
+	COALESCE(t.focus_date, ''), COALESCE(t.done_at, ''), t.created_at, t.updated_at`
 
 func (t *Task) scanTargets() []any {
 	return []any{&t.ID, &t.Title, &t.Note, &t.Points, &t.CategoryID, &t.DueOn,
-		&t.IsCourage, &t.FocusDate, &t.DoneAt, &t.CreatedAt, &t.UpdatedAt}
+		&t.IsCourage, &t.IsWarden, &t.SubtaskCount, &t.SubtasksDone, &t.FocusDate, &t.DoneAt, &t.CreatedAt, &t.UpdatedAt}
 }
 
 // CreateTask adds a task for a user and returns its ID. A chosen category
@@ -176,10 +185,10 @@ func (s *Store) CreateTask(ctx context.Context, in NewTask, now time.Time) (stri
 	}
 	id, ts := store.NewID(), store.Timestamp(now)
 	_, err = s.db.ExecContext(ctx, `
-		INSERT INTO task (id, user_id, title, note, points, category_id, due_on, is_courage, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		INSERT INTO task (id, user_id, title, note, points, category_id, due_on, is_courage, is_warden, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		id, in.UserID, title, store.NullIfEmpty(in.Note), nullIfZero(in.Points),
-		store.NullIfEmpty(in.CategoryID), store.NullIfEmpty(in.DueOn), in.IsCourage, ts, ts)
+		store.NullIfEmpty(in.CategoryID), store.NullIfEmpty(in.DueOn), in.IsCourage, in.IsWarden, ts, ts)
 	if err != nil {
 		return "", err
 	}
@@ -300,6 +309,9 @@ func taskChanges(p TaskPatch) ([]string, []any, error) {
 	if p.IsCourage != nil {
 		set("is_courage = ?", *p.IsCourage)
 	}
+	if p.IsWarden != nil {
+		set("is_warden = ?", *p.IsWarden)
+	}
 	return sets, args, nil
 }
 
@@ -333,20 +345,25 @@ func (s *Store) changeStatus(ctx context.Context, userID, id string, done bool, 
 		if !done && !current.done {
 			return ErrNotDone
 		}
-		if !done && current.focusDate == today && current.points != QuickPoints {
-			if err := checkTodayRoom(ctx, tx, userID, id, today); err != nil {
-				return err
-			}
-		}
-		ts := store.Timestamp(now)
-		var doneAt any
-		if done {
-			doneAt = ts
-		}
-		_, err = tx.ExecContext(ctx,
-			`UPDATE task SET done_at = ?, updated_at = ? WHERE id = ? AND user_id = ?`, doneAt, ts, id, userID)
-		return err
+		return setTaskDone(ctx, tx, userID, id, current, done, today, store.Timestamp(now))
 	})
+}
+
+// setTaskDone stores the new state of a task whose current state is known to
+// differ. Reopening a main quest on Today needs room there (rule Q13).
+func setTaskDone(ctx context.Context, tx *sql.Tx, userID, id string, current taskState, done bool, today, ts string) error {
+	if !done && current.focusDate == today && current.points != QuickPoints {
+		if err := checkTodayRoom(ctx, tx, userID, id, today); err != nil {
+			return err
+		}
+	}
+	var doneAt any
+	if done {
+		doneAt = ts
+	}
+	_, err := tx.ExecContext(ctx,
+		`UPDATE task SET done_at = ?, updated_at = ? WHERE id = ? AND user_id = ?`, doneAt, ts, id, userID)
+	return err
 }
 
 // DeleteTask soft-deletes a task of the user (rule Q7): it is hidden and can
