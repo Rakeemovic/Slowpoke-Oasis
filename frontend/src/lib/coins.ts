@@ -1,6 +1,6 @@
 import { toast } from "sonner-native";
 
-import type { Paid } from "@/api/types";
+import type { Attribute, Paid } from "@/api/types";
 import type { TermKey } from "@/lib/lexicon";
 
 type Translate = (key: TermKey) => string;
@@ -26,6 +26,18 @@ export function floorText(level: number, layer: number, t: Translate): string {
   return `${t("floor")} ${level} · ${t(layerKey(layer))}`;
 }
 
+/** The guild card of a layer: Copper, Silver, Gold, Mithril, Stars. */
+export function cardName(layer: number, t: Translate): string {
+  return t(`card${layerNumber(layer)}`);
+}
+
+/** The attributes in the order of the character sheet. */
+export const ATTRIBUTES: Attribute[] = ["strength", "dexterity", "constitution", "intelligence", "wisdom", "charisma"];
+
 function layerKey(layer: number): TermKey {
-  return layer <= 1 ? "layer1" : layer === 2 ? "layer2" : layer === 3 ? "layer3" : layer === 4 ? "layer4" : "layer5";
+  return `layer${layerNumber(layer)}`;
+}
+
+function layerNumber(layer: number): 1 | 2 | 3 | 4 | 5 {
+  return Math.min(5, Math.max(1, layer)) as 1 | 2 | 3 | 4 | 5;
 }
