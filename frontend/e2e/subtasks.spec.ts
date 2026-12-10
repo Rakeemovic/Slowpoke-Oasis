@@ -56,6 +56,8 @@ test("steps are added, reordered by dragging and checked off from Today", async 
   await addStep(page, "Hallway");
   await dragStep(page, "Hallway", -2);
   await expect.poll(() => stepOrder(page)).toEqual(["Hallway", "Kitchen", "Bathroom"]);
+  // Accepting the quest counts as a done step, so the bar starts at 1 of 4 (#60).
+  await expect(progress(page)).toHaveAttribute("aria-valuenow", "25");
 
   // Renaming goes through the step's editor.
   await page.getByRole("button", { name: "Edit step Bathroom" }).click();
@@ -73,12 +75,19 @@ test("steps are added, reordered by dragging and checked off from Today", async 
     await expect(next).toBeHidden();
   }
   await expect(questRow(page, "Clean the flat")).toContainText("2/3 steps");
+  await expect(progress(page)).toHaveAttribute("aria-valuenow", "75");
 
   // The last step completes the quest.
   await page.getByRole("checkbox", { name: "Next step: Bath" }).click();
   const quest = page.getByRole("checkbox", { name: "Clean the flat", exact: true }).filter({ visible: true });
   await expect(quest).toHaveAttribute("aria-checked", "true");
+  await expect(progress(page)).toHaveAttribute("aria-label", "Progress 100 %, done");
 });
+
+/** The visible progress bar with a head start; one quest has steps in this test. */
+function progress(page: Page): Locator {
+  return page.getByRole("progressbar").filter({ visible: true });
+}
 
 test("a warden's steps get sizes and the warden is marked in the backlog", async ({ page }) => {
   await register(page, uniqueUsername("warden"));
