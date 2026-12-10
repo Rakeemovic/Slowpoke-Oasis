@@ -78,6 +78,8 @@ var statusByError = []struct {
 		tasks.ErrInvalidName,
 		tasks.ErrInvalidAttribute,
 		tasks.ErrInvalidToday,
+		tasks.ErrInvalidSubtaskPoints,
+		tasks.ErrInvalidSubtaskOrder,
 	}},
 	{http.StatusUnauthorized, []error{
 		auth.ErrInvalidCredentials,
@@ -105,6 +107,7 @@ var statusByError = []struct {
 		auth.ErrUserNotFound,
 		tasks.ErrTaskNotFound,
 		tasks.ErrCategoryNotFound,
+		tasks.ErrSubtaskNotFound,
 	}},
 	// The request is valid but does not fit the current state of the data.
 	{http.StatusConflict, []error{
@@ -139,6 +142,11 @@ var statusByError = []struct {
 		tasks.ErrTodayFull,
 		tasks.ErrCarryOverChanged,
 		tasks.ErrNotCarriedOver,
+		tasks.ErrSubtaskSizeNotWarden,
+		tasks.ErrSubtaskLimit,
+		tasks.ErrTaskIsDone,
+		tasks.ErrSubtaskAlreadyDone,
+		tasks.ErrSubtaskNotDone,
 	}},
 	{http.StatusTooManyRequests, []error{
 		auth.ErrTooManyAttempts,

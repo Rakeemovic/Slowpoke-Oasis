@@ -14,6 +14,7 @@ type taskRequest struct {
 	CategoryID string `json:"category_id"`
 	DueOn      string `json:"due_on"`
 	IsCourage  bool   `json:"is_courage"`
+	IsWarden   bool   `json:"is_warden"`
 }
 
 // taskPatchRequest is the JSON body for changing a task. Fields that are left
@@ -25,22 +26,28 @@ type taskPatchRequest struct {
 	CategoryID *string `json:"category_id"`
 	DueOn      *string `json:"due_on"`
 	IsCourage  *bool   `json:"is_courage"`
+	IsWarden   *bool   `json:"is_warden"`
 }
 
 // taskResponse is the JSON representation of a task. done_at is null while
 // the task is open.
 type taskResponse struct {
-	ID         string  `json:"id"`
-	Title      string  `json:"title"`
-	Note       string  `json:"note,omitempty"`
-	Points     int     `json:"points,omitempty"`
-	CategoryID string  `json:"category_id,omitempty"`
-	DueOn      string  `json:"due_on,omitempty"`
-	IsCourage  bool    `json:"is_courage"`
-	FocusDate  string  `json:"focus_date,omitempty"`
-	DoneAt     *string `json:"done_at"`
-	CreatedAt  string  `json:"created_at"`
-	UpdatedAt  string  `json:"updated_at"`
+	ID         string `json:"id"`
+	Title      string `json:"title"`
+	Note       string `json:"note,omitempty"`
+	Points     int    `json:"points,omitempty"`
+	CategoryID string `json:"category_id,omitempty"`
+	DueOn      string `json:"due_on,omitempty"`
+	IsCourage  bool   `json:"is_courage"`
+	IsWarden   bool   `json:"is_warden"`
+	// SubtaskCount and SubtasksDone let a list show progress without
+	// loading the subtasks.
+	SubtaskCount int     `json:"subtask_count"`
+	SubtasksDone int     `json:"subtasks_done"`
+	FocusDate    string  `json:"focus_date,omitempty"`
+	DoneAt       *string `json:"done_at"`
+	CreatedAt    string  `json:"created_at"`
+	UpdatedAt    string  `json:"updated_at"`
 }
 
 // deletedTaskResponse is a soft-deleted task that can still be restored.
@@ -52,7 +59,8 @@ type deletedTaskResponse struct {
 func newTaskResponse(t tasks.Task) taskResponse {
 	resp := taskResponse{
 		ID: t.ID, Title: t.Title, Note: t.Note, Points: t.Points, CategoryID: t.CategoryID,
-		DueOn: t.DueOn, IsCourage: t.IsCourage, FocusDate: t.FocusDate, CreatedAt: t.CreatedAt, UpdatedAt: t.UpdatedAt,
+		DueOn: t.DueOn, IsCourage: t.IsCourage, IsWarden: t.IsWarden,
+		SubtaskCount: t.SubtaskCount, SubtasksDone: t.SubtasksDone, FocusDate: t.FocusDate, CreatedAt: t.CreatedAt, UpdatedAt: t.UpdatedAt,
 	}
 	if t.DoneAt != "" {
 		resp.DoneAt = &t.DoneAt
@@ -94,7 +102,7 @@ func (s *Server) createTask(w http.ResponseWriter, r *http.Request) {
 	}
 	id, err := s.tasks.CreateTask(r.Context(), tasks.NewTask{
 		UserID: userID, Title: req.Title, Note: req.Note, Points: req.Points,
-		CategoryID: req.CategoryID, DueOn: req.DueOn, IsCourage: req.IsCourage,
+		CategoryID: req.CategoryID, DueOn: req.DueOn, IsCourage: req.IsCourage, IsWarden: req.IsWarden,
 	}, s.now())
 	if err != nil {
 		fail(w, err)
@@ -135,7 +143,7 @@ func (s *Server) updateTask(w http.ResponseWriter, r *http.Request) {
 	patch := tasks.TaskPatch{
 		Title: req.Title, Note: req.Note, Points: req.Points,
 		CategoryID: req.CategoryID, DueOn: req.DueOn, IsCourage: req.IsCourage,
-		Today: today,
+		IsWarden: req.IsWarden, Today: today,
 	}
 	noContentOrFail(w, s.tasks.UpdateTask(r.Context(), userID, r.PathValue("task"), patch, s.now()))
 }
