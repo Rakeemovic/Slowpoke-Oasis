@@ -271,3 +271,45 @@ func TestSubtaskLimitAndAccess(t *testing.T) {
 		t.Errorf("%d subtasks left after purging their task, want 0", left)
 	}
 }
+
+func TestNextSubtask(t *testing.T) {
+	_, s := setup(t)
+	ctx := context.Background()
+	task := create(t, s, NewTask{UserID: "u1", Title: "Garden"}, now)
+	next := func() (string, string) {
+		t.Helper()
+		got, err := s.GetTask(ctx, "u1", task)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got.NextSubtaskID, got.NextSubtaskTitle
+	}
+	if id, _ := next(); id != "" {
+		t.Errorf("without subtasks: next = %q, want none", id)
+	}
+	a := addSubtask(t, s, "u1", task, "a", 0)
+	b := addSubtask(t, s, "u1", task, "b", 0)
+
+	// The first open subtask in order comes next, also after reordering.
+	if id, title := next(); id != a || title != "a" {
+		t.Errorf("next = %q %q, want a", id, title)
+	}
+	if err := s.ReorderSubtasks(ctx, "u1", task, []string{b, a}, now); err != nil {
+		t.Fatal(err)
+	}
+	if id, _ := next(); id != b {
+		t.Errorf("after reorder: next = %q, want b", id)
+	}
+	if _, err := s.CompleteSubtask(ctx, "u1", task, b, now); err != nil {
+		t.Fatal(err)
+	}
+	if id, _ := next(); id != a {
+		t.Errorf("after checking off b: next = %q, want a", id)
+	}
+	if _, err := s.CompleteSubtask(ctx, "u1", task, a, now); err != nil {
+		t.Fatal(err)
+	}
+	if id, _ := next(); id != "" {
+		t.Errorf("all done: next = %q, want none", id)
+	}
+}

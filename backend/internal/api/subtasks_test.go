@@ -58,6 +58,13 @@ func TestSubtasksOverHTTP(t *testing.T) {
 	if complete(van) {
 		t.Error("task done after the first of two subtasks")
 	}
+	var mid taskResponse
+	if err := json.Unmarshal(doToken(t, h, http.MethodGet, "/me/tasks/"+task, bob, nil).Body.Bytes(), &mid); err != nil {
+		t.Fatal(err)
+	}
+	if mid.NextSubtask == nil || mid.NextSubtask.ID != pack || mid.NextSubtask.Title != "Pack books" {
+		t.Errorf("next_subtask = %+v, want Pack books", mid.NextSubtask)
+	}
 	if !complete(pack) {
 		t.Error("task not done after the last subtask")
 	}
@@ -65,7 +72,7 @@ func TestSubtasksOverHTTP(t *testing.T) {
 	if err := json.Unmarshal(doToken(t, h, http.MethodGet, "/me/tasks/"+task, bob, nil).Body.Bytes(), &got); err != nil {
 		t.Fatal(err)
 	}
-	if got.DoneAt == nil || !got.IsWarden || got.SubtaskCount != 2 || got.SubtasksDone != 2 {
+	if got.DoneAt == nil || !got.IsWarden || got.SubtaskCount != 2 || got.SubtasksDone != 2 || got.NextSubtask != nil {
 		t.Errorf("task = %+v, want done warden with 2 of 2 subtasks done", got)
 	}
 

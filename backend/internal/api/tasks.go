@@ -48,12 +48,20 @@ type taskResponse struct {
 	FirstStepDoneAt *string `json:"first_step_done_at"`
 	// SubtaskCount and SubtasksDone let a list show progress without
 	// loading the subtasks.
-	SubtaskCount int     `json:"subtask_count"`
-	SubtasksDone int     `json:"subtasks_done"`
-	FocusDate    string  `json:"focus_date,omitempty"`
-	DoneAt       *string `json:"done_at"`
-	CreatedAt    string  `json:"created_at"`
-	UpdatedAt    string  `json:"updated_at"`
+	SubtaskCount int `json:"subtask_count"`
+	SubtasksDone int `json:"subtasks_done"`
+	// NextSubtask is the first open subtask in order, left out without one.
+	NextSubtask *nextSubtaskResponse `json:"next_subtask,omitempty"`
+	FocusDate   string               `json:"focus_date,omitempty"`
+	DoneAt      *string              `json:"done_at"`
+	CreatedAt   string               `json:"created_at"`
+	UpdatedAt   string               `json:"updated_at"`
+}
+
+// nextSubtaskResponse names the subtask Today offers to check off next.
+type nextSubtaskResponse struct {
+	ID    string `json:"id"`
+	Title string `json:"title"`
 }
 
 // deletedTaskResponse is a soft-deleted task that can still be restored.
@@ -73,6 +81,9 @@ func newTaskResponse(t tasks.Task) taskResponse {
 	}
 	if t.FirstStepDoneAt != "" {
 		resp.FirstStepDoneAt = &t.FirstStepDoneAt
+	}
+	if t.NextSubtaskID != "" {
+		resp.NextSubtask = &nextSubtaskResponse{ID: t.NextSubtaskID, Title: t.NextSubtaskTitle}
 	}
 	return resp
 }

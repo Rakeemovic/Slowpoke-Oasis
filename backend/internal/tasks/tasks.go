@@ -59,6 +59,11 @@ type Task struct {
 	// SubtaskCount and SubtasksDone count the task's subtasks (rule Q17).
 	SubtaskCount int
 	SubtasksDone int
+	// NextSubtaskID and NextSubtaskTitle name the first open subtask in
+	// order, which Today shows once the first step is done (rule Q22);
+	// both are empty without one.
+	NextSubtaskID    string
+	NextSubtaskTitle string
 	// FocusDate is the day the task is on Today (rule Q12), or empty.
 	FocusDate string
 	// DoneAt is when the task was completed, empty while it is open.
@@ -166,11 +171,13 @@ const taskColumns = `t.id, t.title, COALESCE(t.note, ''), COALESCE(t.points, 0),
 	COALESCE(t.first_step, ''), COALESCE(t.first_step_done_at, ''),
 	(SELECT COUNT(*) FROM subtask s WHERE s.task_id = t.id),
 	(SELECT COUNT(*) FROM subtask s WHERE s.task_id = t.id AND s.done_at IS NOT NULL),
+	COALESCE((SELECT s.id FROM subtask s WHERE s.task_id = t.id AND s.done_at IS NULL ORDER BY s.position LIMIT 1), ''),
+	COALESCE((SELECT s.title FROM subtask s WHERE s.task_id = t.id AND s.done_at IS NULL ORDER BY s.position LIMIT 1), ''),
 	COALESCE(t.focus_date, ''), COALESCE(t.done_at, ''), t.created_at, t.updated_at`
 
 func (t *Task) scanTargets() []any {
 	return []any{&t.ID, &t.Title, &t.Note, &t.Points, &t.CategoryID, &t.DueOn,
-		&t.IsCourage, &t.IsWarden, &t.FirstStep, &t.FirstStepDoneAt, &t.SubtaskCount, &t.SubtasksDone, &t.FocusDate, &t.DoneAt, &t.CreatedAt, &t.UpdatedAt}
+		&t.IsCourage, &t.IsWarden, &t.FirstStep, &t.FirstStepDoneAt, &t.SubtaskCount, &t.SubtasksDone, &t.NextSubtaskID, &t.NextSubtaskTitle, &t.FocusDate, &t.DoneAt, &t.CreatedAt, &t.UpdatedAt}
 }
 
 // CreateTask adds a task for a user and returns its ID. A chosen category
