@@ -9,12 +9,13 @@ import (
 // coinsResponse is what the user has: balance to spend, XP ever earned, and
 // the level (floor) with its layer and XP range (rules G5, G6).
 type coinsResponse struct {
-	Balance     int `json:"balance"`
-	XP          int `json:"xp"`
-	Level       int `json:"level"`
-	Layer       int `json:"layer"`
-	LevelXP     int `json:"level_xp"`
-	NextLevelXP int `json:"next_level_xp"`
+	Balance     int            `json:"balance"`
+	XP          int            `json:"xp"`
+	Level       int            `json:"level"`
+	Layer       int            `json:"layer"`
+	LevelXP     int            `json:"level_xp"`
+	NextLevelXP int            `json:"next_level_xp"`
+	Attributes  map[string]int `json:"attributes"`
 }
 
 // paidResponse is what a completion paid. level_reached is left out unless
@@ -41,6 +42,6 @@ func (s *Server) getCoins(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, coinsResponse{
 		Balance: sum.Balance, XP: sum.XP, Level: sum.Level, Layer: sum.Layer,
-		LevelXP: sum.LevelXP, NextLevelXP: sum.NextLevelXP,
+		LevelXP: sum.LevelXP, NextLevelXP: sum.NextLevelXP, Attributes: sum.Attributes,
 	})
 }

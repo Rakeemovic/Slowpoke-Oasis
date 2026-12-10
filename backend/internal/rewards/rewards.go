@@ -37,13 +37,16 @@ type Credit struct {
 }
 
 // CreditOnce books c in tx unless its cause has already paid. It returns
-// the coins credited now: c.Amount, or 0 if they were paid before.
+// the coins credited now: c.Amount, or 0 if they were paid before. The entry
+// keeps the attribute and courage mark of c's task as they are now (rule G7).
 func CreditOnce(ctx context.Context, tx *sql.Tx, c Credit, now time.Time) (int, error) {
 	res, err := tx.ExecContext(ctx, `
-		INSERT INTO coin_entry (id, user_id, amount, reason, task_id, subtask_id, created_at)
-		VALUES (?, ?, ?, ?, NULLIF(?, ''), NULLIF(?, ''), ?)
+		INSERT INTO coin_entry (id, user_id, amount, reason, task_id, subtask_id, attribute, is_courage, created_at)
+		VALUES (?, ?, ?, ?, NULLIF(?, ''), NULLIF(?, ''),
+			(SELECT c.attribute FROM task t JOIN task_category c ON c.id = t.category_id WHERE t.id = ?),
+			COALESCE((SELECT is_courage FROM task WHERE id = ?), 0), ?)
 		ON CONFLICT DO NOTHING`,
-		store.NewID(), c.UserID, c.Amount, c.Reason, c.TaskID, c.SubtaskID, store.Timestamp(now))
+		store.NewID(), c.UserID, c.Amount, c.Reason, c.TaskID, c.SubtaskID, c.TaskID, c.TaskID, store.Timestamp(now))
 	if err != nil {
 		return 0, err
 	}
@@ -64,7 +67,12 @@ type Summary struct {
 	Layer       int
 	LevelXP     int
 	NextLevelXP int
+	// Attributes holds the six attributes (rule G7), each with its points.
+	Attributes map[string]int
 }
+
+// attributes are the six character attributes (decided in issue #61).
+var attributes = []string{"strength", "dexterity", "constitution", "intelligence", "wisdom", "charisma"}
 
 // Paid is what a completion paid: the coins, and the level they reached if
 // it is a new one (0 otherwise).
@@ -119,11 +127,47 @@ func (s *Store) Summary(ctx context.Context, userID string) (Summary, error) {
 	if err != nil {
 		return Summary{}, err
 	}
+	attrs, err := s.attributePoints(ctx, userID)
+	if err != nil {
+		return Summary{}, err
+	}
 	level := LevelFor(xp)
 	return Summary{
 		Balance: balance, XP: xp, Level: level, Layer: LayerFor(level),
 		LevelXP: LevelStart(level), NextLevelXP: LevelStart(level + 1),
+		Attributes: attrs,
 	}, nil
+}
+
+// attributePoints sums the earned coins per attribute (rule G7). Coins of a
+// quest that takes courage also count for Wisdom, once.
+func (s *Store) attributePoints(ctx context.Context, userID string) (map[string]int, error) {
+	points := make(map[string]int, len(attributes))
+	for _, a := range attributes {
+		points[a] = 0
+	}
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT COALESCE(attribute, ''), is_courage, SUM(amount) FROM coin_entry
+		WHERE user_id = ? AND amount > 0 GROUP BY 1, 2`, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var attr string
+		var courage bool
+		var sum int
+		if err := rows.Scan(&attr, &courage, &sum); err != nil {
+			return nil, err
+		}
+		if attr != "" {
+			points[attr] += sum
+		}
+		if courage && attr != "wisdom" {
+			points["wisdom"] += sum
+		}
+	}
+	return points, rows.Err()
 }
 
 // RemoveUserData removes a user's coins as part of deleting the account in
