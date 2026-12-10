@@ -25,6 +25,12 @@ type subtaskOrderRequest struct {
 	IDs []string `json:"ids"`
 }
 
+// completeSubtaskResponse answers checking off a subtask.
+type completeSubtaskResponse struct {
+	TaskDone bool `json:"task_done"`
+	Coins    int  `json:"coins"`
+}
+
 // subtaskResponse is the JSON representation of a subtask. done_at is null
 // while the subtask is open.
 type subtaskResponse struct {
@@ -114,18 +120,19 @@ func (s *Server) reorderSubtasks(w http.ResponseWriter, r *http.Request) {
 
 // POST /me/tasks/{task}/subtasks/{subtask}/complete
 // task_done tells the app that this was the last open subtask, so the task
-// is done now as well (rule Q20).
+// is done now as well (rule Q20); coins what the subtask and, if so, the task
+// paid (rules G2, G4).
 func (s *Server) completeSubtask(w http.ResponseWriter, r *http.Request) {
 	userID, ok := s.requireUser(w, r)
 	if !ok {
 		return
 	}
-	taskDone, err := s.tasks.CompleteSubtask(r.Context(), userID, r.PathValue("task"), r.PathValue("subtask"), s.now())
+	taskDone, coins, err := s.tasks.CompleteSubtask(r.Context(), userID, r.PathValue("task"), r.PathValue("subtask"), s.now())
 	if err != nil {
 		fail(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]bool{"task_done": taskDone})
+	writeJSON(w, http.StatusOK, completeSubtaskResponse{TaskDone: taskDone, Coins: coins})
 }
 
 // POST /me/tasks/{task}/subtasks/{subtask}/reopen?date=

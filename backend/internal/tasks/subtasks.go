@@ -230,8 +230,9 @@ func (s *Store) ReorderSubtasks(ctx context.Context, userID, taskID string, ids 
 
 // CompleteSubtask checks off a subtask of an open task of the user. Checking
 // off the last open subtask completes the task in the same transaction (rule
-// Q20); the result reports whether that happened.
-func (s *Store) CompleteSubtask(ctx context.Context, userID, taskID, id string, now time.Time) (taskDone bool, err error) {
+// Q20); the result reports whether that happened and the coins paid now
+// (rules G2, G4).
+func (s *Store) CompleteSubtask(ctx context.Context, userID, taskID, id string, now time.Time) (taskDone bool, coins int, err error) {
 	err = s.inTx(ctx, func(tx *sql.Tx) error {
 		st, err := loadOpenTask(ctx, tx, userID, taskID)
 		if err != nil {
@@ -248,6 +249,9 @@ func (s *Store) CompleteSubtask(ctx context.Context, userID, taskID, id string, 
 		if err := setSubtaskDone(ctx, tx, id, true, ts); err != nil {
 			return err
 		}
+		if coins, err = rewardSubtaskDone(ctx, tx, userID, taskID, id, st, now); err != nil {
+			return err
+		}
 		var open int
 		if err := tx.QueryRowContext(ctx,
 			`SELECT COUNT(*) FROM subtask WHERE task_id = ? AND done_at IS NULL`, taskID).Scan(&open); err != nil {
@@ -257,9 +261,14 @@ func (s *Store) CompleteSubtask(ctx context.Context, userID, taskID, id string, 
 			return nil
 		}
 		taskDone = true
-		return setTaskDone(ctx, tx, userID, taskID, st, true, "", ts)
+		if err := setTaskDone(ctx, tx, userID, taskID, st, true, "", ts); err != nil {
+			return err
+		}
+		bonus, err := rewardTaskDone(ctx, tx, userID, taskID, st, now)
+		coins += bonus
+		return err
 	})
-	return taskDone, err
+	return taskDone, coins, err
 }
 
 // ReopenSubtask makes a done subtask of the user's task open again. If the

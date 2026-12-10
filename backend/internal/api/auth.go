@@ -6,6 +6,7 @@ import (
 	"net/http"
 
 	"github.com/Rakeemovic/slowpoke-oasis/backend/internal/ledger"
+	"github.com/Rakeemovic/slowpoke-oasis/backend/internal/rewards"
 	"github.com/Rakeemovic/slowpoke-oasis/backend/internal/tasks"
 )
 
@@ -202,10 +203,13 @@ func (s *Server) createStarterData(ctx context.Context, tx *sql.Tx, userID strin
 }
 
 // removeUserData removes everything an account owns when it is deleted: its
-// ledger data (rule X12) and its tasks (rule Q11). It runs in the deletion
-// transaction.
+// ledger data (rule X12), its coins (rule G1) and its tasks (rule Q11). It
+// runs in the deletion transaction.
 func removeUserData(ctx context.Context, tx *sql.Tx, userID string) error {
 	if err := ledger.RemoveUserData(ctx, tx, userID); err != nil {
+		return err
+	}
+	if err := rewards.RemoveUserData(ctx, tx, userID); err != nil {
 		return err
 	}
 	return tasks.RemoveUserData(ctx, tx, userID)

@@ -22,6 +22,7 @@ import (
 	"github.com/Rakeemovic/slowpoke-oasis/backend/internal/api"
 	"github.com/Rakeemovic/slowpoke-oasis/backend/internal/auth"
 	"github.com/Rakeemovic/slowpoke-oasis/backend/internal/ledger"
+	"github.com/Rakeemovic/slowpoke-oasis/backend/internal/rewards"
 	"github.com/Rakeemovic/slowpoke-oasis/backend/internal/store"
 	"github.com/Rakeemovic/slowpoke-oasis/backend/internal/tasks"
 	"github.com/Rakeemovic/slowpoke-oasis/backend/internal/web"
@@ -94,7 +95,7 @@ func run() error {
 		log.Printf("CORS allowed for %v", corsOrigins)
 	}
 
-	server := api.NewServer(ledgers, taskStore, accounts)
+	server := api.NewServer(ledgers, taskStore, rewards.New(db), accounts)
 	if !registrationOpen {
 		server.CloseRegistration()
 		log.Printf("registration is closed")

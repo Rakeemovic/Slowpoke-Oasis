@@ -80,7 +80,7 @@ func TestTasksOverHTTP(t *testing.T) {
 		method, path string
 		want         int
 	}{
-		{http.MethodPost, "/me/tasks/" + id + "/complete", http.StatusNoContent},
+		{http.MethodPost, "/me/tasks/" + id + "/complete", http.StatusOK},
 		{http.MethodPost, "/me/tasks/" + id + "/complete", http.StatusConflict},
 		{http.MethodPost, "/me/tasks/" + id + "/reopen", http.StatusNoContent},
 		{http.MethodDelete, "/me/tasks/" + id, http.StatusNoContent},
@@ -196,7 +196,7 @@ func TestTodayOverHTTP(t *testing.T) {
 		method, path string
 		want         int
 	}{
-		{http.MethodPost, "/me/tasks/" + ids[0] + "/complete", http.StatusNoContent},
+		{http.MethodPost, "/me/tasks/" + ids[0] + "/complete", http.StatusOK},
 		{http.MethodPut, "/me/today/" + ids[3] + "?date=2026-12-05", http.StatusNoContent},
 		{http.MethodPost, "/me/tasks/" + ids[0] + "/reopen?date=2026-12-05", http.StatusConflict},
 		{http.MethodDelete, "/me/today/" + ids[3], http.StatusNoContent},

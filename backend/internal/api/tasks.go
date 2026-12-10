@@ -169,10 +169,18 @@ func (s *Server) updateTask(w http.ResponseWriter, r *http.Request) {
 }
 
 // POST /me/tasks/{task}/complete
+// coins tells the app what the task paid, 0 if it had paid before (rule G4).
 func (s *Server) completeTask(w http.ResponseWriter, r *http.Request) {
-	if userID, ok := s.requireUser(w, r); ok {
-		noContentOrFail(w, s.tasks.CompleteTask(r.Context(), userID, r.PathValue("task"), s.now()))
+	userID, ok := s.requireUser(w, r)
+	if !ok {
+		return
 	}
+	coins, err := s.tasks.CompleteTask(r.Context(), userID, r.PathValue("task"), s.now())
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]int{"coins": coins})
 }
 
 // POST /me/tasks/{task}/reopen?date=

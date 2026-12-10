@@ -60,7 +60,7 @@ func TestTodayLimit(t *testing.T) {
 	}
 
 	// Done quests stay on Today, after the open ones, and free their place.
-	if err := s.CompleteTask(ctx, "u1", ids["a"], now); err != nil {
+	if _, err := s.CompleteTask(ctx, "u1", ids["a"], now); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.PutOnToday(ctx, "u1", ids["d"], today, now); err != nil {
@@ -103,7 +103,7 @@ func TestTodayBacklog(t *testing.T) {
 	ctx := context.Background()
 	id := create(t, s, NewTask{UserID: "u1", Title: "Laundry"}, now)
 	done := create(t, s, NewTask{UserID: "u1", Title: "Done"}, now)
-	_ = s.CompleteTask(ctx, "u1", done, now)
+	_, _ = s.CompleteTask(ctx, "u1", done, now)
 
 	if err := s.PutOnToday(ctx, "u1", done, today, now); !errors.Is(err, ErrAlreadyDone) {
 		t.Errorf("put done task: err = %v, want ErrAlreadyDone", err)

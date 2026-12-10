@@ -125,7 +125,7 @@ Open occurrences (`GET /ledgers/{ledger}/recurring-payments/due?date=`) are thos
 
 ## Tasks (`task`, `task_category`, `subtask`)
 
-Personal tasks ("quests" in game mode) and the Today view. Coins and XP build on them later (issue #62).
+Personal tasks ("quests" in game mode) and the Today view. Coins and XP build on them (rules G1–G5).
 
 | ID | Rule | Enforced by |
 |---|---|---|
@@ -151,6 +151,18 @@ Personal tasks ("quests" in game mode) and the Today view. Coins and XP build on
 | Q20 | `POST …/subtasks/{subtask}/complete` checks off an open subtask (409 if already done) and answers `task_done`: checking off the last open subtask completes the task in the same transaction. `POST …/subtasks/{subtask}/reopen?date=` opens a done subtask again (409 if open); if the task is done, it is reopened too, within the limit of Today (Q13, 409 if full, then nothing changes). Completing the task directly leaves open subtasks as they are. While the task is done, its subtasks cannot be added, changed, reordered, deleted or checked off (409); only reopening one is possible. | App |
 | Q21 | `first_step` is an optional small step under two minutes, set with `PATCH /me/tasks/{task}`: trimmed, at most 200 characters (400), empty removes it. It is independent of subtasks (Q17). A different text is a new step and starts unchecked; clearing it clears the check too. | DB + App |
 | Q22 | `PATCH /me/tasks/{task}` with `first_step_done: true` checks the first step off (`first_step_done_at`, no coins), `false` clears the check; without a first step 409. Checking off an already checked step keeps its time. While an open task on Today has an unchecked first step, Today shows that step large and the quest title small; afterwards the next open subtask (`next_subtask`) the same way, its check box checking off only that subtask (Q20); without either, the quest as usual. | DB + App |
+
+## Coins (`coin_entry`)
+
+Coins reward finished quests (issue #62). They are a game currency, kept apart from money and never exchanged for euros.
+
+| ID | Rule | Enforced by |
+|---|---|---|
+| G1 | Every coin earned or spent is one entry in `coin_entry` with an owner: a user or a household, never both (CHECK). The amount is never 0. A user's coins are removed when the account is deleted; household coins come with the household board (#71). | DB |
+| G2 | Personal tasks credit coins at once when they are checked off, without a confirmation (decided 2026-12-10). A normal task pays its size in points (XS 1, S 2, M 3, L 5, XL 8, XXL 13), without a size 1; its subtasks pay nothing. A warden's subtask pays its size (XS 1, S 2, M 3, without a size 1) when it is checked off while the task is a warden. When all subtasks of a warden are done, it pays a bonus of 21 coins; a warden completed with open subtasks pays no bonus, a warden without subtasks pays nothing. Sizes count as they are when the coins are credited. | App |
+| G3 | Each entry names its reason (`task`, `subtask`, `warden_bonus`) and its cause (`task_id`, `subtask_id`). The cause is cleared when the task or subtask is removed for good; the entry and its coins stay. | DB + App |
+| G4 | A cause pays once: a task its coins and its bonus once each, a subtask once (unique indexes). Reopening, checking off again, deleting or purging never pays again and never takes coins back. `POST /me/tasks/{task}/complete` answers `coins` (what it paid now, 0 if it had paid before), `POST …/subtasks/{subtask}/complete` answers `coins` next to `task_done`. | DB + App |
+| G5 | `GET /me/coins` answers `balance` (sum of all entries) and `xp` (sum of all coins ever earned, positive entries only). Both are computed, never stored; XP never drops. | App |
 
 ## Permissions
 

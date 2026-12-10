@@ -2,7 +2,7 @@ import { router, Stack } from "expo-router";
 import { Search, ShoppingBasket, Swords, TreePalm, Wallet } from "lucide-react-native";
 import { Pressable, View } from "react-native";
 
-import { auth, ledgers } from "@/api/endpoints";
+import { auth, ledgers, tasks } from "@/api/endpoints";
 import { HeaderActions } from "@/components/header-actions";
 import { ModuleTile } from "@/components/module-tile";
 import { Screen } from "@/components/screen";
@@ -27,13 +27,7 @@ export default function HomeScreen() {
       <View className="gap-3">
         <View className="flex-row gap-3">
           <MoneyTile />
-          <ModuleTile
-            module="quests"
-            icon={Swords}
-            name={t("quests")}
-            detail="Today and backlog"
-            href="/quests"
-          />
+          <QuestsTile />
         </View>
         <View className="flex-row gap-3">
           <ModuleTile module="shopping" icon={ShoppingBasket} name="Shopping" detail="Coming soon" href="/shopping" />
@@ -42,6 +36,15 @@ export default function HomeScreen() {
       </View>
     </Screen>
   );
+}
+
+/** The Quests tile shows the coins earned so far (rule G5). */
+function QuestsTile() {
+  const { t } = useLexicon();
+  const { data, loading } = useLoader(tasks.coins);
+  const value =
+    loading && data === undefined ? <Skeleton className="h-7 w-20" /> : data && `${data.balance} ${t("coins").toLowerCase()}`;
+  return <ModuleTile module="quests" icon={Swords} name={t("quests")} value={value} detail="Today and backlog" href="/quests" />;
 }
 
 /** Looks like a search field, but only leads to the Search tab, where the typing happens. */

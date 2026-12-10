@@ -43,7 +43,7 @@ func TestCarryOver(t *testing.T) {
 	b := putOn(t, s, "b", 5, "2026-12-04", at(2))
 	q := putOn(t, s, "q", QuickPoints, "2026-12-04", at(3))
 	done := putOn(t, s, "done", 2, "2026-12-04", at(4))
-	_ = s.CompleteTask(ctx, "u1", done, now)
+	_, _ = s.CompleteTask(ctx, "u1", done, now)
 	// Today already holds two open main quests, so one more fits.
 	putOn(t, s, "today1", 2, today, at(5))
 	putOn(t, s, "today2", 2, today, at(6))
