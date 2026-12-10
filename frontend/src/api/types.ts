@@ -629,6 +629,8 @@ export interface Paid {
   coins: number;
   /** Set only when these coins reached a new level (floor). */
   level_reached?: number;
+  /** The part of coins that is the weekly streak bonus (rule Q30); left out without one. */
+  streak_bonus?: number;
 }
 
 /** The user's coins and level (rules G5, G6). */
@@ -687,4 +689,12 @@ export interface TodayView {
   carry_over: CarryOver | null;
   /** Quests of routines this week up to today: open ones and today's (rule Q25). */
   routines: Task[];
+  streak: Streak;
+}
+
+/** Weeks with every routine quest done in a row; a rest week pauses it (rules Q28, Q29). */
+export interface Streak {
+  weeks: number;
+  resting: boolean;
+  week_done: boolean;
 }

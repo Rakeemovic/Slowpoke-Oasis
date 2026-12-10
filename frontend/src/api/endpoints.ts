@@ -329,6 +329,10 @@ export const tasks = {
   /** 409 when it would be a 4th open main quest (rule Q13). */
   putOnToday: (taskId: string, date: string) => request<void>("PUT", `/me/today/${enc(taskId)}?date=${enc(date)}`),
 
+  /** Marks the week of `date` as a rest week, which pauses the streak (rule Q29), or takes it off. */
+  setResting: (resting: boolean, date: string) =>
+    request<void>("PUT", `/me/rest-week?date=${enc(date)}`, { resting }),
+
   /** Back to the backlog. */
   takeOffToday: (taskId: string) => request<void>("DELETE", `/me/today/${enc(taskId)}`),
 

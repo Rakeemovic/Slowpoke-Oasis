@@ -14,7 +14,7 @@ function localDay(delta: number): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
-test("a routine brings its quest to Today, is checked off there and archived", async ({ page }) => {
+test("a routine brings its quest to Today, pays the streak bonus, rests and is archived", async ({ page }) => {
   await register(page, uniqueUsername("routine"));
   await openQuests(page);
   await page.getByRole("tab", { name: "Routines", exact: true }).click();
@@ -25,25 +25,32 @@ test("a routine brings its quest to Today, is checked off there and archived", a
   // Without a weekday the routine is not saved.
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText("Pick at least one weekday.")).toBeVisible();
-  for (const day of WEEKDAYS) {
-    await page.getByRole("button", { name: day, exact: true }).click();
-  }
+  // Only today: its quest is the last one of the week, so it pays the streak bonus at once (rule Q30).
+  const day = WEEKDAYS[(new Date().getDay() + 6) % 7];
+  await page.getByRole("button", { name: day, exact: true }).click();
   await page.getByRole("button", { name: "S", exact: true }).click();
   await page.getByRole("button", { name: "Save", exact: true }).click();
 
   // By its address: the quest on Today has the same name and stays in the DOM.
   const routine = page.locator('a[href^="/routines/"]').filter({ hasText: "Water plants" }).filter({ visible: true });
-  await expect(routine).toContainText("Every day · S");
+  await expect(routine).toContainText(`${day} · S`);
 
-  // Today lists it in its own section and it pays like any quest.
+  // Today lists it in its own section and it pays like any quest, plus the bonus.
   await page.getByRole("tab", { name: "Today", exact: true }).click();
-  const section = page.getByRole("heading", { name: "Routines" });
-  await expect(section).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Routines" })).toBeVisible();
+  await expect(page.getByText("Streak: 0 weeks")).toBeVisible();
   await expect(page.getByRole("button", { name: /^Later/ })).toHaveCount(0);
   const check = page.getByRole("checkbox", { name: "Water plants" }).filter({ visible: true });
   await check.click();
-  await expect(page.getByText("Quest done · +2 coins")).toBeVisible();
+  await expect(page.getByText("Quest done · +3 coins (incl. 1 streak bonus)")).toBeVisible();
   await expect(check).toBeChecked();
+  await expect(page.getByText("Streak: 1 week")).toBeVisible();
+
+  // A rest week shows next to the streak (rule Q29).
+  await page.getByRole("tab", { name: "Routines", exact: true }).click();
+  await page.getByRole("switch", { name: /Resting at the oasis this week/ }).click();
+  await page.getByRole("tab", { name: "Today", exact: true }).click();
+  await expect(page.getByText("Streak: 1 week · Resting at the oasis this week")).toBeVisible();
 
   // Archived and brought back (rule Q27).
   await page.getByRole("tab", { name: "Routines", exact: true }).click();
