@@ -11,6 +11,7 @@ import { ErrorMessage } from "@/components/error-message";
 import { FormField } from "@/components/form-field";
 import { QuestSizePicker } from "@/components/quest-size-picker";
 import { Screen } from "@/components/screen";
+import { SubtaskSection } from "@/components/subtask-section";
 import { SwitchRow } from "@/components/switch-row";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -22,7 +23,8 @@ import { useLexicon } from "@/lib/lexicon";
 
 /**
  * Edits a quest: everything the quick capture leaves out (first step,
- * category, due date, note, courage, being on Today) and what it already has (title, size). Deleting moves
+ * category, due date, note, courage, being on Today) and what it already has
+ * (title, size). Its steps below save each change at once. Deleting moves
  * the quest to the recycle bin, where it stays for 30 days (rule Q7).
  */
 export default function QuestScreen() {
@@ -38,6 +40,7 @@ export default function QuestScreen() {
       {data ? (
         <>
           <QuestForm task={data[0]} categories={data[1]} />
+          <SubtaskSection task={data[0]} onTaskChanged={reload} />
           <DeleteSection task={data[0]} />
         </>
       ) : (
