@@ -51,8 +51,8 @@ func TestCoinsOverHTTP(t *testing.T) {
 	if got := complete(); got != 0 {
 		t.Errorf("second completion paid %d, want 0", got)
 	}
-	if got := coins(bob); got.Balance != 5 || got.XP != 5 {
-		t.Errorf("bob = %+v, want balance and XP 5", got)
+	if got := coins(bob); got.Balance != 5 || got.XP != 5 || got.Level != 1 || got.Layer != 1 || got.LevelXP != 0 || got.NextLevelXP != 20 {
+		t.Errorf("bob = %+v, want balance and XP 5 on level 1 (0 to 20 XP)", got)
 	}
 	if got := coins(alice); got.Balance != 0 || got.XP != 0 {
 		t.Errorf("alice = %+v, want nothing", got)

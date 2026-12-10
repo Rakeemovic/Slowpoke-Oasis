@@ -41,6 +41,8 @@ test("the tiles use plain words without game terms", async ({ page }) => {
 
   await page.getByRole("tab", { name: "Home", exact: true }).click();
   await expect(moduleTile(page, "Tasks")).toBeVisible();
+  await expect(moduleTile(page, "Tasks")).toContainText("0 points");
+  await expect(moduleTile(page, "Tasks")).toContainText("Level 1 · Stage 1");
   await expect(moduleTile(page, "Home")).toBeVisible();
   await expect(moduleTile(page, "Quests")).toHaveCount(0);
   await expect(moduleTile(page, "Oasis")).toHaveCount(0);

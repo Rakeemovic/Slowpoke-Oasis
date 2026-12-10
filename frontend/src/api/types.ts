@@ -596,6 +596,26 @@ export type TaskChange = Partial<{
   first_step_done: boolean;
 }>;
 
+/** What checking something off paid (rules G2, G4, G6). */
+export interface Paid {
+  /** 0 when it had paid before. */
+  coins: number;
+  /** Set only when these coins reached a new level (floor). */
+  level_reached?: number;
+}
+
+/** The user's coins and level (rules G5, G6). */
+export interface Coins {
+  balance: number;
+  xp: number;
+  level: number;
+  /** 1 to 5, see the lexicon terms layer1 to layer5. */
+  layer: number;
+  /** XP where the current level starts and the next one begins. */
+  level_xp: number;
+  next_level_xp: number;
+}
+
 /** A step of a quest (rules Q17–Q20). */
 export interface Subtask {
   id: string;

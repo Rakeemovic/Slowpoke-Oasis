@@ -15,7 +15,7 @@ import { Icon } from "@/components/ui/icon";
 import { Label } from "@/components/ui/label";
 import { Text } from "@/components/ui/text";
 import { useLoader } from "@/hooks/use-loader";
-import { doneMessage } from "@/lib/coins";
+import { celebrateLevel, doneMessage } from "@/lib/coins";
 import { today } from "@/lib/dates";
 import { errorMessage } from "@/lib/errors";
 import { moduleHue } from "@/lib/hues";
@@ -60,10 +60,11 @@ export function SubtaskSection({ task, onTaskChanged }: { task: Task; onTaskChan
   function toggle(step: Subtask) {
     if (step.done_at === null) {
       void run(async () => {
-        const { task_done, coins } = await tasks.subtasks.complete(task.id, step.id);
-        if (task_done || coins > 0) {
-          toast.success(doneMessage(task_done ? `${t("quest")} done` : "Step done", coins, t));
+        const paid = await tasks.subtasks.complete(task.id, step.id);
+        if (paid.task_done || paid.coins > 0) {
+          toast.success(doneMessage(paid.task_done ? `${t("quest")} done` : "Step done", paid, t));
         }
+        celebrateLevel(paid, t);
       }, true);
     } else {
       // Reopens a done quest too (rule Q20).

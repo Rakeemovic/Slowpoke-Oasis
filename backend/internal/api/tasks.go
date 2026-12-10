@@ -169,18 +169,19 @@ func (s *Server) updateTask(w http.ResponseWriter, r *http.Request) {
 }
 
 // POST /me/tasks/{task}/complete
-// coins tells the app what the task paid, 0 if it had paid before (rule G4).
+// coins tells the app what the task paid, 0 if it had paid before (rule G4);
+// level_reached a new level those coins reached (rule G6).
 func (s *Server) completeTask(w http.ResponseWriter, r *http.Request) {
 	userID, ok := s.requireUser(w, r)
 	if !ok {
 		return
 	}
-	coins, err := s.tasks.CompleteTask(r.Context(), userID, r.PathValue("task"), s.now())
+	paid, err := s.tasks.CompleteTask(r.Context(), userID, r.PathValue("task"), s.now())
 	if err != nil {
 		fail(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]int{"coins": coins})
+	writeJSON(w, http.StatusOK, newPaidResponse(paid))
 }
 
 // POST /me/tasks/{task}/reopen?date=

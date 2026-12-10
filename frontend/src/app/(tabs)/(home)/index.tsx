@@ -10,6 +10,7 @@ import { Icon } from "@/components/ui/icon";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Text } from "@/components/ui/text";
 import { useLoader } from "@/hooks/use-loader";
+import { floorText } from "@/lib/coins";
 import { today } from "@/lib/dates";
 import { useLexicon } from "@/lib/lexicon";
 import { formatCents } from "@/lib/money";
@@ -38,13 +39,14 @@ export default function HomeScreen() {
   );
 }
 
-/** The Quests tile shows the coins earned so far (rule G5). */
+/** The Quests tile shows the coins and the floor reached so far (rules G5, G6). */
 function QuestsTile() {
   const { t } = useLexicon();
   const { data, loading } = useLoader(tasks.coins);
   const value =
     loading && data === undefined ? <Skeleton className="h-7 w-20" /> : data && `${data.balance} ${t("coins").toLowerCase()}`;
-  return <ModuleTile module="quests" icon={Swords} name={t("quests")} value={value} detail="Today and backlog" href="/quests" />;
+  const detail = data ? floorText(data.level, data.layer, t) : "Today and backlog";
+  return <ModuleTile module="quests" icon={Swords} name={t("quests")} value={value} detail={detail} href="/quests" />;
 }
 
 /** Looks like a search field, but only leads to the Search tab, where the typing happens. */
