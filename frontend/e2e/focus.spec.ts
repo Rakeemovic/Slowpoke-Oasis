@@ -4,7 +4,7 @@ import { addQuest, openQuests, pickForToday, register, uniqueUsername } from "./
 
 /** Puts a new quest on Today and starts its 10 minute focus timer from its row. */
 async function startFocus(page: Page, title: string): Promise<void> {
-  await register(page, uniqueUsername());
+  await register(page, uniqueUsername("focus"));
   await addQuest(page, title, "M");
   await openQuests(page);
   await pickForToday(page, title);
