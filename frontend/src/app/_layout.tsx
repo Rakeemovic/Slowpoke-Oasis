@@ -85,6 +85,7 @@ function RootNavigator() {
           <Stack.Screen name="households/[householdId]/members" options={{ title: "Members" }} />
           {/* The title is the brand term, which the screen sets itself. */}
           <Stack.Screen name="quests/[questId]" />
+          <Stack.Screen name="focus/[questId]" options={{ title: "Focus timer" }} />
         </Stack.Protected>
       </Stack>
       {/* Overlays such as dialogs and dropdowns render here, above all screens. */}
