@@ -20,11 +20,12 @@ var (
 const MaxOpenMainQuests = 3
 
 // TodayList is what Today shows: the main quests and the quick quests put on
-// the day, open and done.
+// the day, open and done, and the quests of routines (rule Q25).
 type TodayList struct {
-	Date  string
-	Main  []Task
-	Quick []Task
+	Date     string
+	Main     []Task
+	Quick    []Task
+	Routines []Task
 }
 
 // taskState is what the rules for Today need to know about a stored task.
@@ -32,6 +33,7 @@ type taskState struct {
 	categoryID string
 	points     int
 	focusDate  string
+	routine    bool
 	done       bool
 	warden     bool
 	// firstStep and firstStepDoneAt are empty when not set (rules Q21, Q22).
@@ -43,10 +45,10 @@ type taskState struct {
 func loadState(ctx context.Context, tx *sql.Tx, userID, id string) (taskState, error) {
 	var st taskState
 	err := tx.QueryRowContext(ctx, `
-		SELECT COALESCE(category_id, ''), COALESCE(points, 0), COALESCE(focus_date, ''), done_at IS NOT NULL, is_warden,
-		       COALESCE(first_step, ''), COALESCE(first_step_done_at, '')
+		SELECT COALESCE(category_id, ''), COALESCE(points, 0), COALESCE(focus_date, ''), routine_id IS NOT NULL,
+		       done_at IS NOT NULL, is_warden, COALESCE(first_step, ''), COALESCE(first_step_done_at, '')
 		FROM task WHERE id = ? AND user_id = ? AND deleted_at IS NULL`, id, userID,
-	).Scan(&st.categoryID, &st.points, &st.focusDate, &st.done, &st.warden, &st.firstStep, &st.firstStepDoneAt)
+	).Scan(&st.categoryID, &st.points, &st.focusDate, &st.routine, &st.done, &st.warden, &st.firstStep, &st.firstStepDoneAt)
 	return st, orNotFound(err, ErrTaskNotFound)
 }
 
@@ -108,6 +110,9 @@ func (s *Store) PutOnToday(ctx context.Context, userID, id, today string, now ti
 		if st.done {
 			return ErrAlreadyDone
 		}
+		if st.routine {
+			return ErrRoutineOccurrence
+		}
 		if st.focusDate == today {
 			return nil
 		}
@@ -138,30 +143,55 @@ func (s *Store) TakeOffToday(ctx context.Context, userID, id string, now time.Ti
 
 // Today returns the user's tasks on the given day, the app's current date
 // (rule Q14): main quests and quick quests, each open ones first, then in the
-// order they were created.
-func (s *Store) Today(ctx context.Context, userID, today string) (TodayList, error) {
-	if !store.ValidDate(today) {
+// order they were created. It first generates the quests of the user's
+// routines for this week (rule Q24) and lists them on their own (rule Q25):
+// open ones of this week up to today, and today's, done or not.
+func (s *Store) Today(ctx context.Context, userID, today string, now time.Time) (TodayList, error) {
+	day, err := time.Parse(time.DateOnly, today)
+	if err != nil || !store.ValidDate(today) {
 		return TodayList{}, ErrInvalidToday
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT `+taskColumns+` FROM task t
+	if err := s.inTx(ctx, func(tx *sql.Tx) error {
+		return generateOccurrences(ctx, tx, userID, today, now)
+	}); err != nil {
+		return TodayList{}, err
+	}
+	list := TodayList{Date: today, Main: []Task{}, Quick: []Task{}}
+	onToday, err := s.queryTasks(ctx, `SELECT `+taskColumns+` FROM task t
 		WHERE t.user_id = ? AND t.focus_date = ? AND t.deleted_at IS NULL
 		ORDER BY t.done_at IS NOT NULL, t.created_at, t.id`, userID, today)
 	if err != nil {
 		return TodayList{}, err
 	}
-	defer rows.Close()
-
-	list := TodayList{Date: today, Main: []Task{}, Quick: []Task{}}
-	for rows.Next() {
-		var t Task
-		if err := rows.Scan(t.scanTargets()...); err != nil {
-			return TodayList{}, err
-		}
+	for _, t := range onToday {
 		if t.Points == QuickPoints {
 			list.Quick = append(list.Quick, t)
 		} else {
 			list.Main = append(list.Main, t)
 		}
 	}
-	return list, rows.Err()
+	list.Routines, err = s.queryTasks(ctx, `SELECT `+taskColumns+` FROM task t
+		WHERE t.user_id = ? AND t.routine_id IS NOT NULL AND t.deleted_at IS NULL
+		  AND t.routine_on BETWEEN ? AND ? AND (t.done_at IS NULL OR t.routine_on = ?)
+		ORDER BY t.done_at IS NOT NULL, t.routine_on, t.created_at, t.id`,
+		userID, mondayOf(day).Format(time.DateOnly), today, today)
+	return list, err
+}
+
+// queryTasks runs a query over taskColumns and returns the tasks, never nil.
+func (s *Store) queryTasks(ctx context.Context, query string, args ...any) ([]Task, error) {
+	rows, err := s.db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Task{}
+	for rows.Next() {
+		var t Task
+		if err := rows.Scan(t.scanTargets()...); err != nil {
+			return nil, err
+		}
+		out = append(out, t)
+	}
+	return out, rows.Err()
 }

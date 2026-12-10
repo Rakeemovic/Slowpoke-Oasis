@@ -11,7 +11,7 @@ import (
 // todayTitles returns the titles of the main and quick quests on the day.
 func todayTitles(t *testing.T, s *Store, userID, day string) (main, quick []string) {
 	t.Helper()
-	list, err := s.Today(context.Background(), userID, day)
+	list, err := s.Today(context.Background(), userID, day, now)
 	if err != nil {
 		t.Fatal(err)
 	}

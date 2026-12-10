@@ -67,6 +67,10 @@ type Task struct {
 	NextSubtaskTitle string
 	// FocusDate is the day the task is on Today (rule Q12), or empty.
 	FocusDate string
+	// RoutineID and RoutineOn name the routine and day of an occurrence
+	// (rule Q24); both are empty for other tasks.
+	RoutineID string
+	RoutineOn string
 	// DoneAt is when the task was completed, empty while it is open.
 	DoneAt    string
 	CreatedAt string
@@ -174,11 +178,12 @@ const taskColumns = `t.id, t.title, COALESCE(t.note, ''), COALESCE(t.points, 0),
 	(SELECT COUNT(*) FROM subtask s WHERE s.task_id = t.id AND s.done_at IS NOT NULL),
 	COALESCE((SELECT s.id FROM subtask s WHERE s.task_id = t.id AND s.done_at IS NULL ORDER BY s.position LIMIT 1), ''),
 	COALESCE((SELECT s.title FROM subtask s WHERE s.task_id = t.id AND s.done_at IS NULL ORDER BY s.position LIMIT 1), ''),
-	COALESCE(t.focus_date, ''), COALESCE(t.done_at, ''), t.created_at, t.updated_at`
+	COALESCE(t.focus_date, ''), COALESCE(t.routine_id, ''), COALESCE(t.routine_on, ''),
+	COALESCE(t.done_at, ''), t.created_at, t.updated_at`
 
 func (t *Task) scanTargets() []any {
 	return []any{&t.ID, &t.Title, &t.Note, &t.Points, &t.CategoryID, &t.DueOn,
-		&t.IsCourage, &t.IsWarden, &t.FirstStep, &t.FirstStepDoneAt, &t.SubtaskCount, &t.SubtasksDone, &t.NextSubtaskID, &t.NextSubtaskTitle, &t.FocusDate, &t.DoneAt, &t.CreatedAt, &t.UpdatedAt}
+		&t.IsCourage, &t.IsWarden, &t.FirstStep, &t.FirstStepDoneAt, &t.SubtaskCount, &t.SubtasksDone, &t.NextSubtaskID, &t.NextSubtaskTitle, &t.FocusDate, &t.RoutineID, &t.RoutineOn, &t.DoneAt, &t.CreatedAt, &t.UpdatedAt}
 }
 
 // CreateTask adds a task for a user and returns its ID. A chosen category
@@ -225,9 +230,11 @@ func (s *Store) GetTask(ctx context.Context, userID, id string) (Task, error) {
 }
 
 // ListTasks returns the user's tasks that are not deleted: open ones first,
-// newest first, then done ones, most recently done first.
+// newest first, then done ones, most recently done first. Occurrences of
+// routines are left out; Today lists them (rule Q26).
 func (s *Store) ListTasks(ctx context.Context, f ListFilter) ([]Task, error) {
-	query := `SELECT ` + taskColumns + ` FROM task t WHERE t.user_id = ? AND t.deleted_at IS NULL`
+	query := `SELECT ` + taskColumns + ` FROM task t
+		WHERE t.user_id = ? AND t.deleted_at IS NULL AND t.routine_id IS NULL`
 	args := []any{f.UserID}
 	switch f.Status {
 	case StatusAll:

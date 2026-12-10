@@ -1,5 +1,5 @@
 // Package tasks contains the business rules for personal tasks ("quests" in
-// game mode), their subtasks and categories (rules Q1-Q22).
+// game mode), their subtasks and categories and routines (rules Q1-Q27).
 package tasks
 
 import (
@@ -55,10 +55,11 @@ func orNotFound(err, notFound error) error {
 }
 
 // RemoveUserData permanently removes a user's tasks and task categories, as
-// part of deleting the account in tx (rule Q11).
+// part of deleting the account in tx (rule Q11), and their routines.
 func RemoveUserData(ctx context.Context, tx *sql.Tx, userID string) error {
 	for _, q := range []string{
 		`DELETE FROM task WHERE user_id = ?`,
+		`DELETE FROM routine WHERE user_id = ?`,
 		`DELETE FROM task_category WHERE user_id = ?`,
 	} {
 		if _, err := tx.ExecContext(ctx, q, userID); err != nil {
