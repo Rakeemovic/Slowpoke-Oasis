@@ -81,6 +81,7 @@ var statusByError = []struct {
 		tasks.ErrInvalidSubtaskPoints,
 		tasks.ErrInvalidStep,
 		tasks.ErrInvalidSubtaskOrder,
+		tasks.ErrInvalidWeekdays,
 	}},
 	{http.StatusUnauthorized, []error{
 		auth.ErrInvalidCredentials,
@@ -109,6 +110,7 @@ var statusByError = []struct {
 		tasks.ErrTaskNotFound,
 		tasks.ErrCategoryNotFound,
 		tasks.ErrSubtaskNotFound,
+		tasks.ErrRoutineNotFound,
 	}},
 	// The request is valid but does not fit the current state of the data.
 	{http.StatusConflict, []error{
@@ -141,6 +143,8 @@ var statusByError = []struct {
 		tasks.ErrCategoryLimit,
 		tasks.ErrCategoryNameUsed,
 		tasks.ErrTodayFull,
+		tasks.ErrRoutineLimit,
+		tasks.ErrRoutineOccurrence,
 		tasks.ErrCarryOverChanged,
 		tasks.ErrNotCarriedOver,
 		tasks.ErrSubtaskSizeNotWarden,

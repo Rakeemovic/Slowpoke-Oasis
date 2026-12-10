@@ -53,9 +53,12 @@ type taskResponse struct {
 	// NextSubtask is the first open subtask in order, left out without one.
 	NextSubtask *nextSubtaskResponse `json:"next_subtask,omitempty"`
 	FocusDate   string               `json:"focus_date,omitempty"`
-	DoneAt      *string              `json:"done_at"`
-	CreatedAt   string               `json:"created_at"`
-	UpdatedAt   string               `json:"updated_at"`
+	// RoutineID and RoutineOn mark a routine's quest and its day (rule Q24).
+	RoutineID string  `json:"routine_id,omitempty"`
+	RoutineOn string  `json:"routine_on,omitempty"`
+	DoneAt    *string `json:"done_at"`
+	CreatedAt string  `json:"created_at"`
+	UpdatedAt string  `json:"updated_at"`
 }
 
 // nextSubtaskResponse names the subtask Today offers to check off next.
@@ -74,7 +77,7 @@ func newTaskResponse(t tasks.Task) taskResponse {
 	resp := taskResponse{
 		ID: t.ID, Title: t.Title, Note: t.Note, Points: t.Points, CategoryID: t.CategoryID,
 		DueOn: t.DueOn, IsCourage: t.IsCourage, IsWarden: t.IsWarden, FirstStep: t.FirstStep,
-		SubtaskCount: t.SubtaskCount, SubtasksDone: t.SubtasksDone, FocusDate: t.FocusDate, CreatedAt: t.CreatedAt, UpdatedAt: t.UpdatedAt,
+		SubtaskCount: t.SubtaskCount, SubtasksDone: t.SubtasksDone, FocusDate: t.FocusDate, RoutineID: t.RoutineID, RoutineOn: t.RoutineOn, CreatedAt: t.CreatedAt, UpdatedAt: t.UpdatedAt,
 	}
 	if t.DoneAt != "" {
 		resp.DoneAt = &t.DoneAt
@@ -198,9 +201,11 @@ func (s *Server) reopenTask(w http.ResponseWriter, r *http.Request) {
 // todayResponse lists the tasks on Today (rule Q14). open_main counts the
 // open main quests against max_open_main.
 type todayResponse struct {
-	Date        string         `json:"date"`
-	Main        []taskResponse `json:"main"`
-	Quick       []taskResponse `json:"quick"`
+	Date  string         `json:"date"`
+	Main  []taskResponse `json:"main"`
+	Quick []taskResponse `json:"quick"`
+	// Routines are the quests of routines for this week (rule Q25).
+	Routines    []taskResponse `json:"routines"`
 	OpenMain    int            `json:"open_main"`
 	MaxOpenMain int            `json:"max_open_main"`
 	// CarryOver offers the open quests of an earlier day (rule Q15); null
@@ -231,12 +236,13 @@ func (s *Server) todayView(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	list, err := s.tasks.Today(r.Context(), userID, today)
+	list, err := s.tasks.Today(r.Context(), userID, today, s.now())
 	if err != nil {
 		fail(w, err)
 		return
 	}
 	resp := todayResponse{Date: list.Date, Main: taskResponses(list.Main), Quick: taskResponses(list.Quick),
+		Routines:    taskResponses(list.Routines),
 		MaxOpenMain: tasks.MaxOpenMainQuests}
 	for _, t := range list.Main {
 		if t.DoneAt == "" {
