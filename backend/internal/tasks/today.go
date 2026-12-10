@@ -34,15 +34,19 @@ type taskState struct {
 	focusDate  string
 	done       bool
 	warden     bool
+	// firstStep and firstStepDoneAt are empty when not set (rules Q21, Q22).
+	firstStep       string
+	firstStepDoneAt string
 }
 
 // loadState reads a task of the user that is not deleted.
 func loadState(ctx context.Context, tx *sql.Tx, userID, id string) (taskState, error) {
 	var st taskState
 	err := tx.QueryRowContext(ctx, `
-		SELECT COALESCE(category_id, ''), COALESCE(points, 0), COALESCE(focus_date, ''), done_at IS NOT NULL, is_warden
+		SELECT COALESCE(category_id, ''), COALESCE(points, 0), COALESCE(focus_date, ''), done_at IS NOT NULL, is_warden,
+		       COALESCE(first_step, ''), COALESCE(first_step_done_at, '')
 		FROM task WHERE id = ? AND user_id = ? AND deleted_at IS NULL`, id, userID,
-	).Scan(&st.categoryID, &st.points, &st.focusDate, &st.done, &st.warden)
+	).Scan(&st.categoryID, &st.points, &st.focusDate, &st.done, &st.warden, &st.firstStep, &st.firstStepDoneAt)
 	return st, orNotFound(err, ErrTaskNotFound)
 }
 

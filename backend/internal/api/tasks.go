@@ -27,6 +27,9 @@ type taskPatchRequest struct {
 	DueOn      *string `json:"due_on"`
 	IsCourage  *bool   `json:"is_courage"`
 	IsWarden   *bool   `json:"is_warden"`
+	// FirstStep "" removes it; FirstStepDone checks it off (rules Q21, Q22).
+	FirstStep     *string `json:"first_step"`
+	FirstStepDone *bool   `json:"first_step_done"`
 }
 
 // taskResponse is the JSON representation of a task. done_at is null while
@@ -40,6 +43,9 @@ type taskResponse struct {
 	DueOn      string `json:"due_on,omitempty"`
 	IsCourage  bool   `json:"is_courage"`
 	IsWarden   bool   `json:"is_warden"`
+	FirstStep  string `json:"first_step,omitempty"`
+	// FirstStepDoneAt is set once the first step is checked off.
+	FirstStepDoneAt *string `json:"first_step_done_at"`
 	// SubtaskCount and SubtasksDone let a list show progress without
 	// loading the subtasks.
 	SubtaskCount int     `json:"subtask_count"`
@@ -59,11 +65,14 @@ type deletedTaskResponse struct {
 func newTaskResponse(t tasks.Task) taskResponse {
 	resp := taskResponse{
 		ID: t.ID, Title: t.Title, Note: t.Note, Points: t.Points, CategoryID: t.CategoryID,
-		DueOn: t.DueOn, IsCourage: t.IsCourage, IsWarden: t.IsWarden,
+		DueOn: t.DueOn, IsCourage: t.IsCourage, IsWarden: t.IsWarden, FirstStep: t.FirstStep,
 		SubtaskCount: t.SubtaskCount, SubtasksDone: t.SubtasksDone, FocusDate: t.FocusDate, CreatedAt: t.CreatedAt, UpdatedAt: t.UpdatedAt,
 	}
 	if t.DoneAt != "" {
 		resp.DoneAt = &t.DoneAt
+	}
+	if t.FirstStepDoneAt != "" {
+		resp.FirstStepDoneAt = &t.FirstStepDoneAt
 	}
 	return resp
 }
@@ -143,7 +152,7 @@ func (s *Server) updateTask(w http.ResponseWriter, r *http.Request) {
 	patch := tasks.TaskPatch{
 		Title: req.Title, Note: req.Note, Points: req.Points,
 		CategoryID: req.CategoryID, DueOn: req.DueOn, IsCourage: req.IsCourage,
-		IsWarden: req.IsWarden, Today: today,
+		IsWarden: req.IsWarden, FirstStep: req.FirstStep, FirstStepDone: req.FirstStepDone, Today: today,
 	}
 	noContentOrFail(w, s.tasks.UpdateTask(r.Context(), userID, r.PathValue("task"), patch, s.now()))
 }

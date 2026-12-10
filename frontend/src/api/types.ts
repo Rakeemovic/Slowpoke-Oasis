@@ -554,6 +554,14 @@ export interface Task {
   category_id?: string;
   due_on?: string;
   is_courage: boolean;
+  /** A big task (warden) whose subtasks carry sizes (rule Q16). */
+  is_warden: boolean;
+  /** A step under two minutes that Today shows first (rule Q21). */
+  first_step?: string;
+  /** Set once the first step is checked off (rule Q22). */
+  first_step_done_at: string | null;
+  subtask_count: number;
+  subtasks_done: number;
   /** The day the task is on Today, as YYYY-MM-DD. */
   focus_date?: string;
   /** null while the task is open. */
@@ -579,6 +587,9 @@ export type TaskChange = Partial<{
   category_id: string;
   due_on: string;
   is_courage: boolean;
+  /** "" removes the first step; another text starts unchecked (rule Q21). */
+  first_step: string;
+  first_step_done: boolean;
 }>;
 
 export interface TaskCategory {

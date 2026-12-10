@@ -79,6 +79,7 @@ var statusByError = []struct {
 		tasks.ErrInvalidAttribute,
 		tasks.ErrInvalidToday,
 		tasks.ErrInvalidSubtaskPoints,
+		tasks.ErrInvalidStep,
 		tasks.ErrInvalidSubtaskOrder,
 	}},
 	{http.StatusUnauthorized, []error{
@@ -143,6 +144,7 @@ var statusByError = []struct {
 		tasks.ErrCarryOverChanged,
 		tasks.ErrNotCarriedOver,
 		tasks.ErrSubtaskSizeNotWarden,
+		tasks.ErrNoFirstStep,
 		tasks.ErrSubtaskLimit,
 		tasks.ErrTaskIsDone,
 		tasks.ErrSubtaskAlreadyDone,

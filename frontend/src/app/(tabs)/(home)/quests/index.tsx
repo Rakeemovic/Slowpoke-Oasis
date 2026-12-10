@@ -40,7 +40,7 @@ export default function TodayScreen() {
   // Asks for the app's today on every load, so a screen left open past midnight moves on.
   const view = useLoader(useCallback(() => tasks.today(today()), []));
   const { data: categories } = useLoader(loadCategories);
-  const { busyId, toggle, putOnToday, later } = useQuestActions(view.reload);
+  const { busyId, toggle, checkFirstStep, putOnToday, later } = useQuestActions(view.reload);
   const [picking, setPicking] = useState(false);
   // Before the first load the app's today stands in; the screen then uses the server's date.
   const [energy, setEnergy] = useEnergy(view.data?.date ?? today());
@@ -66,6 +66,7 @@ export default function TodayScreen() {
       busy={busyId === task.id}
       onToggle={() => void toggle(task)}
       onLater={() => void later(task)}
+      onFirstStep={() => void checkFirstStep(task)}
     />
   );
 

@@ -21,8 +21,8 @@ import { errorMessage } from "@/lib/errors";
 import { useLexicon } from "@/lib/lexicon";
 
 /**
- * Edits a quest: everything the quick capture leaves out (category, due
- * date, note, courage, being on Today) and what it already has (title, size). Deleting moves
+ * Edits a quest: everything the quick capture leaves out (first step,
+ * category, due date, note, courage, being on Today) and what it already has (title, size). Deleting moves
  * the quest to the recycle bin, where it stays for 30 days (rule Q7).
  */
 export default function QuestScreen() {
@@ -58,6 +58,9 @@ function QuestForm({ task, categories }: { task: Task; categories: TaskCategory[
   const [dueOn, setDueOn] = useState(task.due_on ?? "");
   const [note, setNote] = useState(task.note ?? "");
   const [courage, setCourage] = useState(task.is_courage);
+  const [firstStep, setFirstStep] = useState(task.first_step ?? "");
+  const stepWasDone = task.first_step_done_at !== null;
+  const [stepDone, setStepDone] = useState(stepWasDone);
   const date = today();
   const wasOnToday = task.focus_date === date;
   const [onToday, setOnToday] = useState(wasOnToday);
@@ -83,10 +86,20 @@ function QuestForm({ task, categories }: { task: Task; categories: TaskCategory[
       if (wasOnToday && !onToday) {
         await tasks.takeOffToday(task.id);
       }
-      // "" and 0 remove an optional value.
+      // "" and 0 remove an optional value. The check of the first step is only
+      // sent when changed here: a new step text starts unchecked (rule Q21).
       await tasks.update(
         task.id,
-        { title: trimmed, points, category_id: categoryId, due_on: due, note: note.trim(), is_courage: courage },
+        {
+          title: trimmed,
+          points,
+          category_id: categoryId,
+          due_on: due,
+          note: note.trim(),
+          is_courage: courage,
+          first_step: firstStep.trim(),
+          ...(stepDone !== stepWasDone && { first_step_done: stepDone }),
+        },
         date,
       );
       // Put on Today last, with its new size.
@@ -105,6 +118,20 @@ function QuestForm({ task, categories }: { task: Task; categories: TaskCategory[
     <View className="gap-4">
       <FormField label="Title" value={title} onChangeText={setTitle} />
       <QuestSizePicker points={points} onChange={setPoints} />
+      <FormField
+        label="First step (optional, under 2 minutes)"
+        value={firstStep}
+        onChangeText={setFirstStep}
+        placeholder="e.g. Open the folder"
+      />
+      {!!firstStep.trim() && (
+        <SwitchRow
+          label="First step done"
+          description="Until then, Today shows the first step instead of the whole quest."
+          checked={stepDone}
+          onCheckedChange={setStepDone}
+        />
+      )}
       <View className="gap-1.5">
         <Label>Category (optional)</Label>
         <ChoicePicker
