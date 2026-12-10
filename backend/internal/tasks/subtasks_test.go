@@ -110,13 +110,13 @@ func TestLastSubtaskCompletesTask(t *testing.T) {
 	a := addSubtask(t, s, "u1", task, "Collect receipts", 0)
 	b := addSubtask(t, s, "u1", task, "Send form", 0)
 
-	if done, err := s.CompleteSubtask(ctx, "u1", task, a, now); err != nil || done {
+	if done, _, err := s.CompleteSubtask(ctx, "u1", task, a, now); err != nil || done {
 		t.Fatalf("complete first: done = %v, err = %v; want false, nil", done, err)
 	}
-	if _, err := s.CompleteSubtask(ctx, "u1", task, a, now); !errors.Is(err, ErrSubtaskAlreadyDone) {
+	if _, _, err := s.CompleteSubtask(ctx, "u1", task, a, now); !errors.Is(err, ErrSubtaskAlreadyDone) {
 		t.Errorf("complete twice: err = %v, want ErrSubtaskAlreadyDone", err)
 	}
-	if done, err := s.CompleteSubtask(ctx, "u1", task, b, now); err != nil || !done {
+	if done, _, err := s.CompleteSubtask(ctx, "u1", task, b, now); err != nil || !done {
 		t.Fatalf("complete last: done = %v, err = %v; want true, nil", done, err)
 	}
 	got, _ := s.GetTask(ctx, "u1", task)
@@ -144,7 +144,7 @@ func TestLastSubtaskCompletesTask(t *testing.T) {
 	}
 
 	// Completing the task itself leaves open subtasks open.
-	if err := s.CompleteTask(ctx, "u1", task, now); err != nil {
+	if _, err := s.CompleteTask(ctx, "u1", task, now); err != nil {
 		t.Fatal(err)
 	}
 	got, _ = s.GetTask(ctx, "u1", task)
@@ -161,7 +161,7 @@ func TestReopenSubtaskKeepsTodayLimit(t *testing.T) {
 	if err := s.PutOnToday(ctx, "u1", task, today, now); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.CompleteSubtask(ctx, "u1", task, sub, now); err != nil {
+	if _, _, err := s.CompleteSubtask(ctx, "u1", task, sub, now); err != nil {
 		t.Fatal(err)
 	}
 	for i := range MaxOpenMainQuests {
@@ -238,7 +238,7 @@ func TestSubtaskLimitAndAccess(t *testing.T) {
 	if _, err := s.ListSubtasks(ctx, "u2", task); !errors.Is(err, ErrTaskNotFound) {
 		t.Errorf("list foreign: err = %v, want ErrTaskNotFound", err)
 	}
-	if _, err := s.CompleteSubtask(ctx, "u2", task, first, now); !errors.Is(err, ErrTaskNotFound) {
+	if _, _, err := s.CompleteSubtask(ctx, "u2", task, first, now); !errors.Is(err, ErrTaskNotFound) {
 		t.Errorf("complete foreign: err = %v, want ErrTaskNotFound", err)
 	}
 	// A subtask of another task is not found under this one.
@@ -300,13 +300,13 @@ func TestNextSubtask(t *testing.T) {
 	if id, _ := next(); id != b {
 		t.Errorf("after reorder: next = %q, want b", id)
 	}
-	if _, err := s.CompleteSubtask(ctx, "u1", task, b, now); err != nil {
+	if _, _, err := s.CompleteSubtask(ctx, "u1", task, b, now); err != nil {
 		t.Fatal(err)
 	}
 	if id, _ := next(); id != a {
 		t.Errorf("after checking off b: next = %q, want a", id)
 	}
-	if _, err := s.CompleteSubtask(ctx, "u1", task, a, now); err != nil {
+	if _, _, err := s.CompleteSubtask(ctx, "u1", task, a, now); err != nil {
 		t.Fatal(err)
 	}
 	if id, _ := next(); id != "" {

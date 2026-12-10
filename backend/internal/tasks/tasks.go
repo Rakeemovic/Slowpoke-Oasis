@@ -374,7 +374,8 @@ func (st taskState) firstStepChanges(p TaskPatch, ts string) ([]string, []any, e
 
 // CompleteTask marks an open task of the user as done (rule Q6). A task on
 // Today stays there, shown as done, and frees its place (rule Q13).
-func (s *Store) CompleteTask(ctx context.Context, userID, id string, now time.Time) error {
+// It returns the coins the task paid now (rules G2, G4).
+func (s *Store) CompleteTask(ctx context.Context, userID, id string, now time.Time) (coins int, err error) {
 	return s.changeStatus(ctx, userID, id, true, "", now)
 }
 
@@ -385,13 +386,14 @@ func (s *Store) ReopenTask(ctx context.Context, userID, id, today string, now ti
 	if !store.ValidDate(today) {
 		return ErrInvalidToday
 	}
-	return s.changeStatus(ctx, userID, id, false, today, now)
+	_, err := s.changeStatus(ctx, userID, id, false, today, now)
+	return err
 }
 
-// changeStatus moves a task between open and done. Asking for the state it
-// already has is a conflict, so a later reward cannot be paid twice.
-func (s *Store) changeStatus(ctx context.Context, userID, id string, done bool, today string, now time.Time) error {
-	return s.inTx(ctx, func(tx *sql.Tx) error {
+// changeStatus moves a task between open and done and returns the coins a
+// completion paid. Asking for the state it already has is a conflict.
+func (s *Store) changeStatus(ctx context.Context, userID, id string, done bool, today string, now time.Time) (coins int, err error) {
+	err = s.inTx(ctx, func(tx *sql.Tx) error {
 		current, err := loadState(ctx, tx, userID, id)
 		if err != nil {
 			return err
@@ -402,8 +404,13 @@ func (s *Store) changeStatus(ctx context.Context, userID, id string, done bool, 
 		if !done && !current.done {
 			return ErrNotDone
 		}
-		return setTaskDone(ctx, tx, userID, id, current, done, today, store.Timestamp(now))
+		if err := setTaskDone(ctx, tx, userID, id, current, done, today, store.Timestamp(now)); err != nil || !done {
+			return err
+		}
+		coins, err = rewardTaskDone(ctx, tx, userID, id, current, now)
+		return err
 	})
+	return coins, err
 }
 
 // setTaskDone stores the new state of a task whose current state is known to

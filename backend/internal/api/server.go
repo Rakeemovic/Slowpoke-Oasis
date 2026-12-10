@@ -11,6 +11,7 @@ import (
 
 	"github.com/Rakeemovic/slowpoke-oasis/backend/internal/auth"
 	"github.com/Rakeemovic/slowpoke-oasis/backend/internal/ledger"
+	"github.com/Rakeemovic/slowpoke-oasis/backend/internal/rewards"
 	"github.com/Rakeemovic/slowpoke-oasis/backend/internal/tasks"
 )
 
@@ -20,6 +21,7 @@ const maxBodyBytes = 1 << 20 // 1 MiB
 type Server struct {
 	store    *ledger.Store
 	tasks    *tasks.Store
+	rewards  *rewards.Store
 	accounts *auth.Service
 	now      func() time.Time
 	// insecureCookies drops the Secure flag from the session cookie. The zero
@@ -31,8 +33,8 @@ type Server struct {
 }
 
 // NewServer returns a Server that uses the given stores.
-func NewServer(store *ledger.Store, tasks *tasks.Store, accounts *auth.Service) *Server {
-	return &Server{store: store, tasks: tasks, accounts: accounts, now: time.Now}
+func NewServer(store *ledger.Store, tasks *tasks.Store, rewards *rewards.Store, accounts *auth.Service) *Server {
+	return &Server{store: store, tasks: tasks, rewards: rewards, accounts: accounts, now: time.Now}
 }
 
 // AllowInsecureCookies sends the session cookie without the Secure flag, so
@@ -72,6 +74,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /me/tasks/{task}/complete", s.completeTask)
 	mux.HandleFunc("POST /me/tasks/{task}/reopen", s.reopenTask)
 	mux.HandleFunc("POST /me/tasks/{task}/restore", s.restoreTask)
+	mux.HandleFunc("GET /me/coins", s.getCoins)
 	mux.HandleFunc("GET /me/tasks/{task}/subtasks", s.listSubtasks)
 	mux.HandleFunc("POST /me/tasks/{task}/subtasks", s.createSubtask)
 	mux.HandleFunc("PUT /me/tasks/{task}/subtasks/order", s.reorderSubtasks)

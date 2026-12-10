@@ -85,10 +85,14 @@ A pot groups planned amounts and collects transactions.
 - `subtask`: id, task_id, title, points (1, 2, 3 = XS to M, or empty; only on wardens), position, done_at, created_at, updated_at. A step of a task, at most 30 per task, removed for good when deleted and together with its task (`ON DELETE CASCADE`). `is_warden` on the task marks a big task whose subtasks carry sizes (rules Q16 to Q20).
 - A task's category must belong to the same user (composite foreign key on `(user_id, category_id)`). Both tables are removed with the account (rule Q11).
 
+### Coins
+- `coin_entry`: id, user_id or household_id (exactly one), amount (never 0), reason (`task`, `subtask`, `warden_bonus`), task_id, subtask_id, created_at. One entry per coin booking; balance and XP are sums over the entries and never stored (rules G1 to G5). `task_id`/`subtask_id` name the cause, are set to empty when it is removed for good, and make each cause pay once (unique indexes).
+
 ## Calculations
 
 - **Period of a monthly pot:** starts on `payday_day` of a month and ends the day before `payday_day` of the next month. If the day does not exist in a month (for example the 30th in February), the last day of the month is used.
 - **Plan versus actual of a pot** (`GET /ledgers/{ledger}/pots/{pot}/summary`): planned and booked amounts per category, plus transfers in and out. A monthly pot is always reported for one month (`?month=`, default the current month); `plan_source` says whether the planned amounts are the stored plan of the month (`month`), a preview of the template (`preview`) or missing (`none`). A one-time pot uses its own plan (`pot`) and any date range.
+- **Coins and XP** (`GET /me/coins`, rule G5): the balance is the sum of a user's entries, XP the sum of the positive ones.
 - **Balance of a pot:** incoming transfers and income, minus expenses and outgoing transfers. Transfers between ledgers count like transfers between pots. Deleted transactions are excluded.
 - **Round-up** (rules T10, X21): an expense of the main pot with cents is rounded up to the next whole euro, times the multiplier of the collecting pot, by a transfer into that pot. The transfer is stored like any transfer between pots, with `round_up_of` pointing at the expense, and follows it.
 - **Balance of a ledger** (`GET /ledgers/{ledger}/balance`, rule L7): *available* is the balance of the default pot, *total* the sum of all pots, *separate* the sum of the pots that are real sub-accounts at the bank (listed one by one), *estimated* what the main account most likely shows: total minus separate minus unbooked payments. Only transactions booked on or before the given day count, so planned transactions do not lower it early.

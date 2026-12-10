@@ -157,7 +157,7 @@ func TestTasksBelongToTheirUser(t *testing.T) {
 	checks := map[string]error{
 		"get":      func() error { _, err := s.GetTask(ctx, "u2", id); return err }(),
 		"update":   s.UpdateTask(ctx, "u2", id, TaskPatch{Title: ptr("Theirs")}, now),
-		"complete": s.CompleteTask(ctx, "u2", id, now),
+		"complete": second(s.CompleteTask(ctx, "u2", id, now)),
 		"delete":   s.DeleteTask(ctx, "u2", id, now),
 	}
 	for name, err := range checks {
@@ -222,13 +222,13 @@ func TestCompleteAndReopen(t *testing.T) {
 		t.Errorf("reopen open task: err = %v, want ErrNotDone", err)
 	}
 	done := now.Add(time.Hour)
-	if err := s.CompleteTask(ctx, "u1", id, done); err != nil {
+	if _, err := s.CompleteTask(ctx, "u1", id, done); err != nil {
 		t.Fatal(err)
 	}
 	if got, _ := s.GetTask(ctx, "u1", id); got.DoneAt != store.Timestamp(done) {
 		t.Errorf("done_at = %q, want %q", got.DoneAt, store.Timestamp(done))
 	}
-	if err := s.CompleteTask(ctx, "u1", id, done); !errors.Is(err, ErrAlreadyDone) {
+	if _, err := s.CompleteTask(ctx, "u1", id, done); !errors.Is(err, ErrAlreadyDone) {
 		t.Errorf("complete twice: err = %v, want ErrAlreadyDone", err)
 	}
 	if err := s.ReopenTask(ctx, "u1", id, today, done); err != nil {
@@ -251,8 +251,8 @@ func TestListTasks(t *testing.T) {
 	for _, task := range list {
 		ids[task.Title] = task.ID
 	}
-	_ = s.CompleteTask(ctx, "u1", ids["a"], now.Add(time.Hour))
-	_ = s.CompleteTask(ctx, "u1", ids["c"], now.Add(2*time.Hour))
+	_, _ = s.CompleteTask(ctx, "u1", ids["a"], now.Add(time.Hour))
+	_, _ = s.CompleteTask(ctx, "u1", ids["c"], now.Add(2*time.Hour))
 
 	tests := []struct {
 		filter ListFilter
@@ -286,7 +286,7 @@ func TestDeleteRestoreAndPurge(t *testing.T) {
 	if got := titles(t, s, ListFilter{UserID: "u1"}); !slices.Equal(got, []string{"Keep"}) {
 		t.Errorf("list = %v, want only Keep", got)
 	}
-	if err := s.CompleteTask(ctx, "u1", gone, now); !errors.Is(err, ErrTaskNotFound) {
+	if _, err := s.CompleteTask(ctx, "u1", gone, now); !errors.Is(err, ErrTaskNotFound) {
 		t.Errorf("complete deleted: err = %v, want ErrTaskNotFound", err)
 	}
 	deleted, err := s.ListDeletedTasks(ctx, "u1", now, 0, 0)
@@ -388,4 +388,9 @@ func TestRemoveUserData(t *testing.T) {
 			t.Errorf("%s: %d rows left, want %d (only u2's)", table, n, want)
 		}
 	}
+}
+
+// second returns the error of a call that also returns a value.
+func second[T any](_ T, err error) error {
+	return err
 }
