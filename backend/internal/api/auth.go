@@ -193,13 +193,17 @@ func (s *Server) deleteAccount(w http.ResponseWriter, r *http.Request) {
 }
 
 // createStarterData gives a new account its personal ledger (rule L6) and the
-// default task categories (rule Q9). It runs inside the registration transaction.
+// default task categories (rule Q9) and the starter rewards (rule G9). It runs
+// inside the registration transaction.
 func (s *Server) createStarterData(ctx context.Context, tx *sql.Tx, userID string) error {
 	now := s.now()
 	if err := ledger.CreateStarterLedger(ctx, tx, userID, now); err != nil {
 		return err
 	}
-	return tasks.CreateStarterCategories(ctx, tx, userID, now)
+	if err := tasks.CreateStarterCategories(ctx, tx, userID, now); err != nil {
+		return err
+	}
+	return rewards.CreateStarterRewards(ctx, tx, userID, now)
 }
 
 // removeUserData removes everything an account owns when it is deleted: its

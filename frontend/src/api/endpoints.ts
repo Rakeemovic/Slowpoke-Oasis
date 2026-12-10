@@ -26,7 +26,10 @@ import type {
   RecurringPayment,
   RecurringPaymentChange,
   RecurringPaymentInput,
+  Redemption,
   ReserveRate,
+  Reward,
+  RewardInput,
   Routine,
   RoutineInput,
   SafeToSpend,
@@ -342,6 +345,23 @@ export const tasks = {
    */
   answerCarryOver: (from: string, taskIds: string[], date: string) =>
     request<void>("POST", `/me/today/carry-over?date=${enc(date)}`, { from, task_ids: taskIds }),
+};
+
+/** The teahouse: personal rewards bought with coins (rules G8–G11). */
+export const teahouse = {
+  rewards: () => request<Reward[]>("GET", "/me/rewards"),
+  create: (reward: RewardInput) => request<{ id: string }>("POST", "/me/rewards", reward),
+  update: (rewardId: string, change: Partial<RewardInput>) =>
+    request<void>("PATCH", `/me/rewards/${enc(rewardId)}`, change),
+  remove: (rewardId: string) => request<void>("DELETE", `/me/rewards/${enc(rewardId)}`),
+  /** Spends the price; 409 without enough coins. Answers the redemption and the balance left. */
+  redeem: (rewardId: string, date: string) =>
+    request<{ id: string; balance: number }>("POST", `/me/rewards/${enc(rewardId)}/redeem?date=${enc(date)}`),
+  /** The latest 10 redemptions, newest first. */
+  history: (date: string) => request<Redemption[]>("GET", `/me/redemptions?date=${enc(date)}`),
+  /** Gives the coins back; only on the day of the redemption. */
+  undo: (redemptionId: string, date: string) =>
+    request<void>("DELETE", `/me/redemptions/${enc(redemptionId)}?date=${enc(date)}`),
 };
 
 // IDs come from the API, but encoding keeps a malformed one from changing the path.

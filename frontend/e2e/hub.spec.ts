@@ -22,13 +22,15 @@ test("the hub leads to every module and to search", async ({ page }) => {
     await expect(page.getByRole("heading", { name: "Quests", exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "Pick from backlog" })).toBeVisible();
   });
-  for (const tile of ["Shopping", "Oasis"]) {
-    await visit(page, tile, async () => {
-      await expect(page.getByRole("heading", { name: tile, exact: true })).toBeVisible();
-      await expect(moduleTile(page, "Money")).toBeHidden();
-      await expect(page.getByText("Coming soon", { exact: true }).filter({ visible: true })).toBeVisible();
-    });
-  }
+  await visit(page, "Shopping", async () => {
+    await expect(page.getByRole("heading", { name: "Shopping", exact: true })).toBeVisible();
+    await expect(moduleTile(page, "Money")).toBeHidden();
+    await expect(page.getByText("Coming soon", { exact: true }).filter({ visible: true })).toBeVisible();
+  });
+  await visit(page, "Oasis", async () => {
+    await expect(page.getByRole("heading", { name: "Teahouse", exact: true })).toBeVisible();
+    await expect(moduleTile(page, "Money")).toBeHidden();
+  });
 
   await page.getByRole("button", { name: "Search bookings" }).click();
   await expect(page.getByText("Search your bookings")).toBeVisible();

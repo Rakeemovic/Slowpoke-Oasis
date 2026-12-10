@@ -32,7 +32,7 @@ export default function HomeScreen() {
         </View>
         <View className="flex-row gap-3">
           <ModuleTile module="shopping" icon={ShoppingBasket} name="Shopping" detail="Coming soon" href="/shopping" />
-          <ModuleTile module="oasis" icon={TreePalm} name={t("oasis")} detail="Coming soon" href="/oasis" />
+          <ModuleTile module="oasis" icon={TreePalm} name={t("oasis")} detail={t("teahouse")} href="/oasis" />
         </View>
       </View>
     </Screen>
