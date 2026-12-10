@@ -152,8 +152,8 @@ function QuestForm({ task, categories }: { task: Task; categories: TaskCategory[
         autoCapitalize="none"
       />
       <FormField label="Note (optional)" value={note} onChangeText={setNote} multiline className="h-24 py-3" />
-      {/* Only an open quest can go on Today (rule Q12). */}
-      {task.done_at === null && (
+      {/* Only an open quest can go on Today (rule Q12); a routine's quest stays on its own day (rule Q26). */}
+      {task.done_at === null && !task.routine_id && (
         <SwitchRow
           label="On Today"
           description={`Pick it for today. At most 3 open ${t("mainQuests").toLowerCase()} fit; XS always does.`}

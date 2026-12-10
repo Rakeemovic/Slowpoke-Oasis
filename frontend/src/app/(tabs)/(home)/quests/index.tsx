@@ -22,6 +22,7 @@ import { ENERGY_LEVELS, useEnergy, type Energy } from "@/lib/energy";
 import { moduleHue } from "@/lib/hues";
 import { useLexicon } from "@/lib/lexicon";
 import { questDetails } from "@/lib/quests";
+import { weekdayLabel } from "@/lib/routines";
 
 const HUE = moduleHue("quests");
 
@@ -33,7 +34,9 @@ const loadCategories = () => tasks.categories();
  * side chambers (quick quests, XS) below. A free door opens the backlog to
  * pick a quest. Nothing here is ever red or overdue: an open quest of an
  * earlier day is offered again at the top instead (rule Q15). The optional
- * energy check-in at the top sorts the backlog when picking (#51).
+ * energy check-in at the top sorts the backlog when picking (#51). Quests of
+ * routines have their own section below; one of an earlier day this week only
+ * names its weekday, it is never "missed" (rule Q25).
  */
 export default function TodayScreen() {
   const { t } = useLexicon();
@@ -55,21 +58,26 @@ export default function TodayScreen() {
       </Screen>
     );
   }
-  const { date, main, quick, open_main: openMain, max_open_main: maxOpenMain, carry_over: offer } = view.data;
+  const { date, main, quick, routines, open_main: openMain, max_open_main: maxOpenMain, carry_over: offer } = view.data;
   const room = Math.max(0, maxOpenMain - openMain);
 
-  const row = (task: Task) => (
-    <QuestRow
-      key={task.id}
-      task={task}
-      details={questDetails(task, task.category_id ? categoryNames.get(task.category_id) : undefined, date, false)}
-      busy={busyId === task.id}
-      onToggle={() => void toggle(task)}
-      onLater={() => void later(task)}
-      onFirstStep={() => void checkFirstStep(task)}
-      onNextStep={() => void checkNextStep(task)}
-    />
-  );
+  const row = (task: Task) => {
+    const details = questDetails(task, task.category_id ? categoryNames.get(task.category_id) : undefined, date, false);
+    const day = task.routine_on && task.routine_on !== date ? weekdayLabel(task.routine_on) : undefined;
+    return (
+      <QuestRow
+        key={task.id}
+        task={task}
+        details={[day, details].filter(Boolean).join(" · ")}
+        busy={busyId === task.id}
+        onToggle={() => void toggle(task)}
+        // A routine's quest stays on its day (rule Q26).
+        onLater={task.routine_id ? undefined : () => void later(task)}
+        onFirstStep={() => void checkFirstStep(task)}
+        onNextStep={() => void checkNextStep(task)}
+      />
+    );
+  };
 
   return (
     <Screen>
@@ -99,6 +107,8 @@ export default function TodayScreen() {
           {`${t("quests")} of size XS, done in two minutes. They never take a door.`}
         </Text>
       )}
+
+      {routines.length > 0 && <ListSection title="Routines">{routines.map(row)}</ListSection>}
 
       <Button variant="outline" onPress={() => setPicking(true)}>
         <Text>Pick from backlog</Text>
@@ -145,7 +155,12 @@ function EnergyCheckIn({ energy, onChange }: { energy: Energy | null; onChange: 
       </Text>
       <Segmented hue={HUE} none={energy === null}>
         {ENERGY_LEVELS.map(({ value, label }) => (
-          <KindButton key={value} label={label} active={energy === value} onPress={() => onChange(energy === value ? null : value)} />
+          <KindButton
+            key={value}
+            label={label}
+            active={energy === value}
+            onPress={() => onChange(energy === value ? null : value)}
+          />
         ))}
       </Segmented>
     </View>

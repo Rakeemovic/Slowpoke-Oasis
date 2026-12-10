@@ -15,7 +15,8 @@ export interface Choice {
 }
 
 /**
- * A wrap of chips to pick one item, such as a category or a target ledger.
+ * A wrap of chips to pick one item, such as a category or a target ledger,
+ * or several when `selected` is a list (e.g. weekdays).
  * The chosen chip is filled and carries a check mark, so the choice does not
  * depend on colour alone. `extra` adds a chip at the end, e.g. "New category".
  */
@@ -27,7 +28,7 @@ export function ChoicePicker({
   extra,
 }: {
   choices: Choice[];
-  selected?: string;
+  selected?: string | string[];
   onSelect: (id: string) => void;
   emptyText: string;
   extra?: ReactNode;
@@ -37,7 +38,7 @@ export function ChoicePicker({
       {choices.length === 0 && <Text variant="muted">{emptyText}</Text>}
       <View className="flex-row flex-wrap gap-2">
         {choices.map((c) => {
-          const active = c.id === selected;
+          const active = Array.isArray(selected) ? selected.includes(c.id) : c.id === selected;
           return (
             <Pressable
               key={c.id}

@@ -27,6 +27,8 @@ import type {
   RecurringPaymentChange,
   RecurringPaymentInput,
   ReserveRate,
+  Routine,
+  RoutineInput,
   SafeToSpend,
   SavingsGoal,
   SearchResult,
@@ -304,6 +306,21 @@ export const tasks = {
     /** Reopens a done quest too, within the limit of Today (rule Q13). */
     reopen: (taskId: string, subtaskId: string, date: string) =>
       request<void>("POST", `/me/tasks/${enc(taskId)}/subtasks/${enc(subtaskId)}/reopen?date=${enc(date)}`),
+  },
+
+  /** Active and archived routines (rule Q23). */
+  routines: {
+    list: () => request<Routine[]>("GET", "/me/routines"),
+
+    get: (routineId: string) => request<Routine>("GET", `/me/routines/${enc(routineId)}`),
+
+    /** Starts on `date`, the app's today (rule Q24). */
+    create: (routine: RoutineInput, date: string) =>
+      request<{ id: string }>("POST", `/me/routines?date=${enc(date)}`, routine),
+
+    /** Archiving moves its open quests of this week to the recycle bin (rule Q27). */
+    update: (routineId: string, change: Partial<RoutineInput & { archived: boolean }>, date: string) =>
+      request<void>("PATCH", `/me/routines/${enc(routineId)}?date=${enc(date)}`, change),
   },
 
   /** The quests on Today, and an offer to pick up open quests of an earlier day (rules Q14, Q15). */

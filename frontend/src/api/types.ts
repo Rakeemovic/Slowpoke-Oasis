@@ -566,6 +566,9 @@ export interface Task {
   next_subtask?: { id: string; title: string };
   /** The day the task is on Today, as YYYY-MM-DD. */
   focus_date?: string;
+  /** Set on the quest of a routine, with its day as YYYY-MM-DD (rule Q24). */
+  routine_id?: string;
+  routine_on?: string;
   /** null while the task is open. */
   done_at: string | null;
   created_at: string;
@@ -580,6 +583,30 @@ export interface NewTask {
   due_on?: string;
   is_courage?: boolean;
   is_warden?: boolean;
+}
+
+/** A quest that comes back on fixed weekdays (rules Q23–Q27). */
+export interface Routine {
+  id: string;
+  title: string;
+  points?: number;
+  category_id?: string;
+  is_courage: boolean;
+  /** 1 Monday to 7 Sunday. */
+  weekdays: number[];
+  every_other_week: boolean;
+  starts_on: string;
+  archived: boolean;
+}
+
+export interface RoutineInput {
+  title: string;
+  /** 0 or "" removes the value when changing. */
+  points: number;
+  category_id: string;
+  is_courage: boolean;
+  weekdays: number[];
+  every_other_week: boolean;
 }
 
 /** Fields left out stay unchanged; "" or 0 removes an optional value. */
@@ -658,4 +685,6 @@ export interface TodayView {
   open_main: number;
   max_open_main: number;
   carry_over: CarryOver | null;
+  /** Quests of routines this week up to today: open ones and today's (rule Q25). */
+  routines: Task[];
 }
