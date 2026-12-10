@@ -22,6 +22,8 @@ const (
 	ReasonWardenBonus = "warden_bonus"
 	// ReasonStreakBonus is paid when all routine quests of a week are done.
 	ReasonStreakBonus = "streak_bonus"
+	// ReasonWeeklyRest is paid when the weekly rest is completed (rule Q32).
+	ReasonWeeklyRest = "weekly_rest"
 )
 
 // WardenBonus is what a warden pays once all its subtasks are done: the

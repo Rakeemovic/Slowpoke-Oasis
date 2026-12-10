@@ -78,6 +78,7 @@ type streakHistory struct {
 // queryer is the part of *sql.DB and *sql.Tx that reads rows.
 type queryer interface {
 	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
 }
 
 // loadStreakHistory reads the streak history of a user.

@@ -94,6 +94,8 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("PUT /me/today/{task}", s.putOnToday)
 	mux.HandleFunc("DELETE /me/today/{task}", s.takeOffToday)
 	mux.HandleFunc("PUT /me/rest-week", s.setRestWeek)
+	mux.HandleFunc("GET /me/weekly-rest", s.getWeeklyRest)
+	mux.HandleFunc("POST /me/weekly-rest", s.completeWeeklyRest)
 	mux.HandleFunc("GET /me/routines", s.listRoutines)
 	mux.HandleFunc("POST /me/routines", s.createRoutine)
 	mux.HandleFunc("GET /me/routines/{routine}", s.getRoutine)
