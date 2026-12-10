@@ -264,7 +264,11 @@ export const tasks = {
   /** Moves the task to the recycle bin for 30 days. */
   remove: (taskId: string) => request<void>("DELETE", `/me/tasks/${enc(taskId)}`),
 
-  complete: (taskId: string) => request<void>("POST", `/me/tasks/${enc(taskId)}/complete`),
+  /** coins: what the quest paid now, 0 if it had paid before (rule G4). */
+  complete: (taskId: string) => request<{ coins: number }>("POST", `/me/tasks/${enc(taskId)}/complete`),
+
+  /** Spendable balance and XP ever earned (rule G5). */
+  coins: () => request<{ balance: number; xp: number }>("GET", "/me/coins"),
 
   reopen: (taskId: string, date: string) => request<void>("POST", `/me/tasks/${enc(taskId)}/reopen?date=${enc(date)}`),
 
@@ -291,9 +295,9 @@ export const tasks = {
     reorder: (taskId: string, ids: string[]) =>
       request<void>("PUT", `/me/tasks/${enc(taskId)}/subtasks/order`, { ids }),
 
-    /** task_done: this was the last open one, so the quest is done too. */
+    /** task_done: this was the last open one, so the quest is done too; coins: what both paid now. */
     complete: (taskId: string, subtaskId: string) =>
-      request<{ task_done: boolean }>("POST", `/me/tasks/${enc(taskId)}/subtasks/${enc(subtaskId)}/complete`),
+      request<{ task_done: boolean; coins: number }>("POST", `/me/tasks/${enc(taskId)}/subtasks/${enc(subtaskId)}/complete`),
 
     /** Reopens a done quest too, within the limit of Today (rule Q13). */
     reopen: (taskId: string, subtaskId: string, date: string) =>
