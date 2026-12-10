@@ -7,11 +7,16 @@ type Translate = (key: TermKey) => string;
 
 /**
  * The toast after checking something off: what is done, plus the coins it
- * paid, e.g. "Quest done · +3 coins". Nothing is added when it paid nothing,
- * e.g. because it had paid before (rule G4).
+ * paid, e.g. "Quest done · +3 coins", and the streak bonus within them
+ * (rule Q30). Nothing is added when it paid nothing, e.g. because it had paid
+ * before (rule G4).
  */
 export function doneMessage(done: string, paid: Paid, t: Translate): string {
-  return paid.coins > 0 ? `${done} · +${paid.coins} ${t("coins").toLowerCase()}` : done;
+  if (paid.coins <= 0) {
+    return done;
+  }
+  const bonus = paid.streak_bonus ? ` (incl. ${paid.streak_bonus} streak bonus)` : "";
+  return `${done} · +${paid.coins} ${t("coins").toLowerCase()}${bonus}`;
 }
 
 /** Celebrates a new floor, if the coins just paid reached one (rule G6). */

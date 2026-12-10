@@ -26,6 +26,8 @@ type TodayList struct {
 	Main     []Task
 	Quick    []Task
 	Routines []Task
+	// Streak is the weekly streak in the week of Date (rule Q28).
+	Streak Streak
 }
 
 // taskState is what the rules for Today need to know about a stored task.
@@ -33,9 +35,10 @@ type taskState struct {
 	categoryID string
 	points     int
 	focusDate  string
-	routine    bool
-	done       bool
-	warden     bool
+	// routineOn is the day of a routine's quest, empty for other tasks.
+	routineOn string
+	done      bool
+	warden    bool
 	// firstStep and firstStepDoneAt are empty when not set (rules Q21, Q22).
 	firstStep       string
 	firstStepDoneAt string
@@ -45,10 +48,10 @@ type taskState struct {
 func loadState(ctx context.Context, tx *sql.Tx, userID, id string) (taskState, error) {
 	var st taskState
 	err := tx.QueryRowContext(ctx, `
-		SELECT COALESCE(category_id, ''), COALESCE(points, 0), COALESCE(focus_date, ''), routine_id IS NOT NULL,
+		SELECT COALESCE(category_id, ''), COALESCE(points, 0), COALESCE(focus_date, ''), COALESCE(routine_on, ''),
 		       done_at IS NOT NULL, is_warden, COALESCE(first_step, ''), COALESCE(first_step_done_at, '')
 		FROM task WHERE id = ? AND user_id = ? AND deleted_at IS NULL`, id, userID,
-	).Scan(&st.categoryID, &st.points, &st.focusDate, &st.routine, &st.done, &st.warden, &st.firstStep, &st.firstStepDoneAt)
+	).Scan(&st.categoryID, &st.points, &st.focusDate, &st.routineOn, &st.done, &st.warden, &st.firstStep, &st.firstStepDoneAt)
 	return st, orNotFound(err, ErrTaskNotFound)
 }
 
@@ -110,7 +113,7 @@ func (s *Store) PutOnToday(ctx context.Context, userID, id, today string, now ti
 		if st.done {
 			return ErrAlreadyDone
 		}
-		if st.routine {
+		if st.routineOn != "" {
 			return ErrRoutineOccurrence
 		}
 		if st.focusDate == today {
@@ -175,6 +178,10 @@ func (s *Store) Today(ctx context.Context, userID, today string, now time.Time) 
 		  AND t.routine_on BETWEEN ? AND ? AND (t.done_at IS NULL OR t.routine_on = ?)
 		ORDER BY t.done_at IS NOT NULL, t.routine_on, t.created_at, t.id`,
 		userID, mondayOf(day).Format(time.DateOnly), today, today)
+	if err != nil {
+		return TodayList{}, err
+	}
+	list.Streak, err = s.Streak(ctx, userID, today)
 	return list, err
 }
 

@@ -23,6 +23,7 @@ const TERMS = {
   sideChamber: { game: "Side chamber", neutral: "Quick task" },
   sideChambers: { game: "Side chambers", neutral: "Quick tasks" },
   freeDoor: { game: "Free door", neutral: "Free slot" },
+  restWeek: { game: "Resting at the oasis this week", neutral: "Taking a break this week" },
   coins: { game: "Coins", neutral: "Points" },
   xp: { game: "XP", neutral: "Points earned" },
   floor: { game: "Floor", neutral: "Level" },

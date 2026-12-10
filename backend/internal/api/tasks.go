@@ -211,6 +211,38 @@ type todayResponse struct {
 	// CarryOver offers the open quests of an earlier day (rule Q15); null
 	// when there is nothing to offer.
 	CarryOver *carryOverResponse `json:"carry_over"`
+	Streak    streakResponse     `json:"streak"`
+}
+
+// streakResponse is the weekly streak (rules Q28-Q30): weeks done in a row,
+// whether the user rests this week and whether this week is done.
+type streakResponse struct {
+	Weeks    int  `json:"weeks"`
+	Resting  bool `json:"resting"`
+	WeekDone bool `json:"week_done"`
+}
+
+// restWeekRequest marks the current week as a rest week or takes it off.
+type restWeekRequest struct {
+	Resting bool `json:"resting"`
+}
+
+// PUT /me/rest-week?date=
+// The week is the one of the app's current date (rule Q29).
+func (s *Server) setRestWeek(w http.ResponseWriter, r *http.Request) {
+	userID, ok := s.requireUser(w, r)
+	if !ok {
+		return
+	}
+	today, ok := s.today(w, r)
+	if !ok {
+		return
+	}
+	var req restWeekRequest
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	noContentOrFail(w, s.tasks.SetResting(r.Context(), userID, today, req.Resting))
 }
 
 // carryOverResponse is the day still having open quests, with those quests.
@@ -243,7 +275,8 @@ func (s *Server) todayView(w http.ResponseWriter, r *http.Request) {
 	}
 	resp := todayResponse{Date: list.Date, Main: taskResponses(list.Main), Quick: taskResponses(list.Quick),
 		Routines:    taskResponses(list.Routines),
-		MaxOpenMain: tasks.MaxOpenMainQuests}
+		MaxOpenMain: tasks.MaxOpenMainQuests,
+		Streak:      streakResponse{Weeks: list.Streak.Weeks, Resting: list.Streak.Resting, WeekDone: list.Streak.WeekDone}}
 	for _, t := range list.Main {
 		if t.DoneAt == "" {
 			resp.OpenMain++

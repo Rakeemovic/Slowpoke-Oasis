@@ -36,7 +36,8 @@ const loadCategories = () => tasks.categories();
  * earlier day is offered again at the top instead (rule Q15). The optional
  * energy check-in at the top sorts the backlog when picking (#51). Quests of
  * routines have their own section below; one of an earlier day this week only
- * names its weekday, it is never "missed" (rule Q25).
+ * names its weekday, it is never "missed" (rule Q25). Below them the weekly
+ * streak (rule Q28).
  */
 export default function TodayScreen() {
   const { t } = useLexicon();
@@ -58,7 +59,8 @@ export default function TodayScreen() {
       </Screen>
     );
   }
-  const { date, main, quick, routines, open_main: openMain, max_open_main: maxOpenMain, carry_over: offer } = view.data;
+  const { date, main, quick, routines, streak, open_main: openMain, max_open_main: maxOpenMain, carry_over: offer } =
+    view.data;
   const room = Math.max(0, maxOpenMain - openMain);
 
   const row = (task: Task) => {
@@ -109,6 +111,11 @@ export default function TodayScreen() {
       )}
 
       {routines.length > 0 && <ListSection title="Routines">{routines.map(row)}</ListSection>}
+      {(routines.length > 0 || streak.weeks > 0) && (
+        <Text variant="muted" className={routines.length > 0 ? "-mt-4 px-1" : "px-1"}>
+          {streakText(streak.weeks, streak.resting ? t("restWeek") : undefined)}
+        </Text>
+      )}
 
       <Button variant="outline" onPress={() => setPicking(true)}>
         <Text>Pick from backlog</Text>
@@ -127,6 +134,12 @@ export default function TodayScreen() {
       />
     </Screen>
   );
+}
+
+/** "Streak: 3 weeks", and the rest week if the user rests (rules Q28, Q29). */
+function streakText(weeks: number, resting?: string): string {
+  const text = `Streak: ${weeks} ${weeks === 1 ? "week" : "weeks"}`;
+  return resting ? `${text} · ${resting}` : text;
 }
 
 /** An empty door: a dashed card that opens the backlog to pick a quest for it. */

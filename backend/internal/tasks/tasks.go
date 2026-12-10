@@ -420,7 +420,12 @@ func (s *Store) changeStatus(ctx context.Context, userID, id string, done bool, 
 		if err != nil {
 			return err
 		}
-		paid, err = rewards.Settle(ctx, tx, userID, coins)
+		bonus, err := rewardStreak(ctx, tx, userID, current.routineOn, now)
+		if err != nil {
+			return err
+		}
+		paid, err = rewards.Settle(ctx, tx, userID, coins+bonus)
+		paid.StreakBonus = bonus
 		return err
 	})
 	return paid, err
