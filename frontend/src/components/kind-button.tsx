@@ -39,18 +39,22 @@ const SegmentedContext = createContext<SegmentedContextValue | null>(null);
  *
  * Inside a module, `hue` tints the track and the chosen label in the module's
  * colour. `tabs` marks the options as tabs, for pills that switch between the
- * parts of a screen rather than set a value.
+ * parts of a screen rather than set a value. `none` says that no option is
+ * chosen (an optional choice); the indicator then hides and jumps to the next
+ * chosen option instead of sliding from the old one.
  */
 export function Segmented({
   children,
   className,
   hue,
   tabs = false,
+  none = false,
 }: {
   children: ReactNode;
   className?: string;
   hue?: ModuleHue;
   tabs?: boolean;
+  none?: boolean;
 }) {
   const reduceMotion = useReducedMotion();
   // Where the chosen option sits; reported by the option itself (see KindButton).
@@ -60,6 +64,12 @@ export function Segmented({
   const y = useSharedValue(0);
   const width = useSharedValue(0);
   const height = useSharedValue(0);
+
+  useEffect(() => {
+    if (none) {
+      placed.current = false;
+    }
+  }, [none]);
 
   useEffect(() => {
     if (!target) {
@@ -94,7 +104,7 @@ export function Segmented({
     <View role={tabs ? "tablist" : undefined} className={cn("flex-row gap-1 rounded-xl p-1", hue?.tile ?? "bg-muted", className)}>
       {/* NativeWind classes do not reach an Animated.View with an animated style,
           so the moving view only carries position and size, and the look sits inside. */}
-      <Animated.View aria-hidden pointerEvents="none" style={[INDICATOR_POSITION, indicatorStyle, !target && HIDDEN]}>
+      <Animated.View aria-hidden pointerEvents="none" style={[INDICATOR_POSITION, indicatorStyle, (!target || none) && HIDDEN]}>
         <View className="flex-1 rounded-lg bg-card shadow-sm shadow-black/10" />
       </Animated.View>
       <SegmentedContext.Provider value={context}>{children}</SegmentedContext.Provider>

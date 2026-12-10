@@ -119,3 +119,50 @@ test("the edit screen puts a quest on Today, and Today speaks plainly in neutral
   await expect(page.getByRole("heading", { name: "Quick tasks" })).toBeVisible();
   await expect(freeDoors(page).first()).toHaveAccessibleName(/^Free slot: pick a task$/);
 });
+
+test("the energy check-in sorts bigger quests out of the way, never out of reach", async ({ page }) => {
+  await register(page, uniqueUsername("today"));
+  await addQuest(page, "Water plants", "XS");
+  await addQuest(page, "Dishes", "S");
+  await addQuest(page, "Taxes", "L");
+  await addQuest(page, "Attic", "XXL");
+  await addQuest(page, "Call grandma");
+
+  await openQuests(page);
+  const levels = page.getByRole("button", { name: /^(Low|Normal|High)$/ }).filter({ visible: true });
+  // Nothing is chosen at first, and then nothing is sorted out.
+  await expect(levels).toHaveCount(3);
+  for (const level of await levels.all()) {
+    await expect(level).toHaveAttribute("aria-selected", "false");
+  }
+  const sheet = page.getByRole("dialog", { name: "Pick from backlog" });
+  const bigger = sheet.getByRole("button", { name: /^Bigger quests/ });
+  await page.getByRole("button", { name: "Pick from backlog" }).click();
+  await expect(sheet.getByRole("button", { name: /^Attic/ })).toBeVisible();
+  await expect(bigger).toHaveCount(0);
+  await sheet.getByRole("button", { name: "Close" }).click();
+  await expect(sheet).toBeHidden();
+
+  // Low: XS and S, and quests without a size, stay on top; the rest waits collapsed.
+  const low = page.getByRole("button", { name: "Low", exact: true }).filter({ visible: true });
+  await low.click();
+  await expect(low).toHaveAttribute("aria-selected", "true");
+  await page.getByRole("button", { name: "Pick from backlog" }).click();
+  await expect(sheet.getByRole("button", { name: /^Dishes/ })).toBeVisible();
+  await expect(sheet.getByRole("button", { name: /^Call grandma/ })).toBeVisible();
+  await expect(bigger).toHaveAccessibleName("Bigger quests (2)");
+  await expect(sheet.getByRole("button", { name: /^Taxes/ })).toHaveCount(0);
+  await bigger.click();
+  await sheet.getByRole("button", { name: /^Taxes/ }).click();
+  await expect(sheet).toBeHidden();
+  await expect(questRow(page, "Taxes")).toBeVisible();
+
+  // The choice is kept for the day, on this device, and a second tap clears it.
+  await page.reload();
+  await expect(low).toHaveAttribute("aria-selected", "true");
+  await low.click();
+  await expect(low).toHaveAttribute("aria-selected", "false");
+  await page.getByRole("button", { name: "Pick from backlog" }).click();
+  await expect(sheet.getByRole("button", { name: /^Attic/ })).toBeVisible();
+  await expect(bigger).toHaveCount(0);
+});
