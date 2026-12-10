@@ -24,7 +24,7 @@ func completeTask(t *testing.T, s *Store, id string) int {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return paid
+	return paid.Coins
 }
 
 func completeSubtask(t *testing.T, s *Store, task, id string) (bool, int) {
@@ -33,7 +33,7 @@ func completeSubtask(t *testing.T, s *Store, task, id string) (bool, int) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return done, paid
+	return done, paid.Coins
 }
 
 func TestNormalTaskPaysItsSizeOnce(t *testing.T) {
@@ -133,5 +133,31 @@ func TestWardenWithoutAllSubtasksPaysNoBonus(t *testing.T) {
 	}
 	if got := coins(t, rewards.New(db), "u1"); got.Balance != 0 {
 		t.Errorf("balance = %d, want 0", got.Balance)
+	}
+}
+
+func TestCompletionReportsANewLevel(t *testing.T) {
+	db, s := setup(t)
+	ctx := context.Background()
+	// G6: level 2 starts at 20 XP.
+	first := create(t, s, NewTask{UserID: "u1", Title: "a", Points: 13}, now)
+	second := create(t, s, NewTask{UserID: "u1", Title: "b", Points: 8}, now)
+	if paid, err := s.CompleteTask(ctx, "u1", first, now); err != nil || paid.LevelReached != 0 {
+		t.Errorf("13 XP: paid %+v, err %v; want no new level", paid, err)
+	}
+	if paid, err := s.CompleteTask(ctx, "u1", second, now); err != nil || paid.Coins != 8 || paid.LevelReached != 2 {
+		t.Errorf("21 XP: paid %+v, err %v; want 8 coins and level 2", paid, err)
+	}
+	got := coins(t, rewards.New(db), "u1")
+	if got.Level != 2 || got.Layer != 1 || got.LevelXP != 20 || got.NextLevelXP != 50 {
+		t.Errorf("summary = %+v, want level 2 of layer 1, 20 to 50 XP", got)
+	}
+
+	// A warden's last subtask can reach a level through its bonus: 29 + 22 = 51 XP.
+	completeTask(t, s, create(t, s, NewTask{UserID: "u1", Title: "d", Points: 8}, now))
+	warden := create(t, s, NewTask{UserID: "u1", Title: "c", IsWarden: true}, now)
+	step := addSubtask(t, s, "u1", warden, "step", 0)
+	if _, paid, err := s.CompleteSubtask(ctx, "u1", warden, step, now); err != nil || paid.Coins != 22 || paid.LevelReached != 3 {
+		t.Errorf("51 XP: paid %+v, err %v; want 22 coins and level 3", paid, err)
 	}
 }

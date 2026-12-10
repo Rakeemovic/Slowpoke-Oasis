@@ -55,10 +55,52 @@ func CreditOnce(ctx context.Context, tx *sql.Tx, c Credit, now time.Time) (int, 
 }
 
 // Summary is what a user has: Balance is spendable, XP is everything ever
-// earned and never drops (rule G5).
+// earned and never drops (rule G5). Level, its layer and the XP at which the
+// level starts and the next one begins follow from XP (rule G6).
 type Summary struct {
-	Balance int
-	XP      int
+	Balance     int
+	XP          int
+	Level       int
+	Layer       int
+	LevelXP     int
+	NextLevelXP int
+}
+
+// Paid is what a completion paid: the coins, and the level they reached if
+// it is a new one (0 otherwise).
+type Paid struct {
+	Coins        int
+	LevelReached int
+}
+
+// Settle turns the coins just credited in tx into a Paid, with the new
+// level if those coins crossed into one.
+func Settle(ctx context.Context, tx *sql.Tx, userID string, coins int) (Paid, error) {
+	if coins <= 0 {
+		return Paid{}, nil
+	}
+	_, xp, err := totals(ctx, tx, userID)
+	if err != nil {
+		return Paid{}, err
+	}
+	paid := Paid{Coins: coins}
+	if level := LevelFor(xp); level > LevelFor(xp-coins) {
+		paid.LevelReached = level
+	}
+	return paid, nil
+}
+
+// queryer is a database or a transaction.
+type queryer interface {
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}
+
+// totals sums a user's entries: the balance and the XP.
+func totals(ctx context.Context, q queryer, userID string) (balance, xp int, err error) {
+	err = q.QueryRowContext(ctx, `
+		SELECT COALESCE(SUM(amount), 0), COALESCE(SUM(CASE WHEN amount > 0 THEN amount END), 0)
+		FROM coin_entry WHERE user_id = ?`, userID).Scan(&balance, &xp)
+	return balance, xp, err
 }
 
 // Store reads the coin ledger.
@@ -71,13 +113,17 @@ func New(db *sql.DB) *Store {
 	return &Store{db: db}
 }
 
-// Summary computes a user's balance and XP from their entries.
+// Summary computes a user's balance, XP and level from their entries.
 func (s *Store) Summary(ctx context.Context, userID string) (Summary, error) {
-	var sum Summary
-	err := s.db.QueryRowContext(ctx, `
-		SELECT COALESCE(SUM(amount), 0), COALESCE(SUM(CASE WHEN amount > 0 THEN amount END), 0)
-		FROM coin_entry WHERE user_id = ?`, userID).Scan(&sum.Balance, &sum.XP)
-	return sum, err
+	balance, xp, err := totals(ctx, s.db, userID)
+	if err != nil {
+		return Summary{}, err
+	}
+	level := LevelFor(xp)
+	return Summary{
+		Balance: balance, XP: xp, Level: level, Layer: LayerFor(level),
+		LevelXP: LevelStart(level), NextLevelXP: LevelStart(level + 1),
+	}, nil
 }
 
 // RemoveUserData removes a user's coins as part of deleting the account in

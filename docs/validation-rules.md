@@ -154,7 +154,7 @@ Personal tasks ("quests" in game mode) and the Today view. Coins and XP build on
 
 ## Coins (`coin_entry`)
 
-Coins reward finished quests (issue #62). They are a game currency, kept apart from money and never exchanged for euros.
+Coins reward finished quests (issue #62); the XP they add up to make the level (issue #63). They are a game currency, kept apart from money and never exchanged for euros.
 
 | ID | Rule | Enforced by |
 |---|---|---|
@@ -163,6 +163,7 @@ Coins reward finished quests (issue #62). They are a game currency, kept apart f
 | G3 | Each entry names its reason (`task`, `subtask`, `warden_bonus`) and its cause (`task_id`, `subtask_id`). The cause is cleared when the task or subtask is removed for good; the entry and its coins stay. | DB + App |
 | G4 | A cause pays once: a task its coins and its bonus once each, a subtask once (unique indexes). Reopening, checking off again, deleting or purging never pays again and never takes coins back. `POST /me/tasks/{task}/complete` answers `coins` (what it paid now, 0 if it had paid before), `POST …/subtasks/{subtask}/complete` answers `coins` next to `task_done`. | DB + App |
 | G5 | `GET /me/coins` answers `balance` (sum of all entries) and `xp` (sum of all coins ever earned, positive entries only). Both are computed, never stored; XP never drops. | App |
+| G6 | The level (floor) follows from XP: level n starts at 5 × (n − 1) × (n + 2) XP for levels 2 to 20 (20, 50, 90, … 2,090), every further level costs 200 XP more (21 at 2,290); level 1 starts at 0 and there is no highest level (decided 2026-12-05). Layers: 1 Sand Vaults (levels 1–4), 2 Crystal Grottos (5–10), 3 Sunken City (11–16), 4 Star Maw (17–20), 5 The Deep (21 and up); the app names them through the lexicon ("Stage 1" to "Stage 5" in neutral mode). `GET /me/coins` adds `level`, `layer`, `level_xp` (where the level starts) and `next_level_xp`. A completion that reaches a new level answers `level_reached` next to `coins`. | App |
 
 ## Permissions
 

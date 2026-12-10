@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Rakeemovic/slowpoke-oasis/backend/internal/rewards"
 	"github.com/Rakeemovic/slowpoke-oasis/backend/internal/store"
 )
 
@@ -230,9 +231,9 @@ func (s *Store) ReorderSubtasks(ctx context.Context, userID, taskID string, ids 
 
 // CompleteSubtask checks off a subtask of an open task of the user. Checking
 // off the last open subtask completes the task in the same transaction (rule
-// Q20); the result reports whether that happened and the coins paid now
-// (rules G2, G4).
-func (s *Store) CompleteSubtask(ctx context.Context, userID, taskID, id string, now time.Time) (taskDone bool, coins int, err error) {
+// Q20); the result reports whether that happened and what was paid now
+// (rules G2, G4, G6).
+func (s *Store) CompleteSubtask(ctx context.Context, userID, taskID, id string, now time.Time) (taskDone bool, paid rewards.Paid, err error) {
 	err = s.inTx(ctx, func(tx *sql.Tx) error {
 		st, err := loadOpenTask(ctx, tx, userID, taskID)
 		if err != nil {
@@ -249,7 +250,8 @@ func (s *Store) CompleteSubtask(ctx context.Context, userID, taskID, id string, 
 		if err := setSubtaskDone(ctx, tx, id, true, ts); err != nil {
 			return err
 		}
-		if coins, err = rewardSubtaskDone(ctx, tx, userID, taskID, id, st, now); err != nil {
+		coins, err := rewardSubtaskDone(ctx, tx, userID, taskID, id, st, now)
+		if err != nil {
 			return err
 		}
 		var open int
@@ -257,18 +259,21 @@ func (s *Store) CompleteSubtask(ctx context.Context, userID, taskID, id string, 
 			`SELECT COUNT(*) FROM subtask WHERE task_id = ? AND done_at IS NULL`, taskID).Scan(&open); err != nil {
 			return err
 		}
-		if open > 0 {
-			return nil
+		if open == 0 {
+			taskDone = true
+			if err := setTaskDone(ctx, tx, userID, taskID, st, true, "", ts); err != nil {
+				return err
+			}
+			bonus, err := rewardTaskDone(ctx, tx, userID, taskID, st, now)
+			if err != nil {
+				return err
+			}
+			coins += bonus
 		}
-		taskDone = true
-		if err := setTaskDone(ctx, tx, userID, taskID, st, true, "", ts); err != nil {
-			return err
-		}
-		bonus, err := rewardTaskDone(ctx, tx, userID, taskID, st, now)
-		coins += bonus
+		paid, err = rewards.Settle(ctx, tx, userID, coins)
 		return err
 	})
-	return taskDone, coins, err
+	return taskDone, paid, err
 }
 
 // ReopenSubtask makes a done subtask of the user's task open again. If the
