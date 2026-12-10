@@ -28,6 +28,7 @@ import type {
   SafeToSpend,
   SavingsGoal,
   SearchResult,
+  Subtask,
   Task,
   TaskCategory,
   TaskChange,
@@ -269,6 +270,35 @@ export const tasks = {
 
   /** Archived categories are included. */
   categories: () => request<TaskCategory[]>("GET", "/me/task-categories"),
+
+  /** Steps of a quest, in their order (rules Q17–Q20). */
+  subtasks: {
+    list: (taskId: string) => request<Subtask[]>("GET", `/me/tasks/${enc(taskId)}/subtasks`),
+
+    /** Appended at the end; points only on wardens (rule Q18). */
+    create: (taskId: string, title: string, points = 0) =>
+      request<{ id: string }>("POST", `/me/tasks/${enc(taskId)}/subtasks`, { title, points }),
+
+    /** 0 removes the size. */
+    update: (taskId: string, subtaskId: string, change: Partial<{ title: string; points: number }>) =>
+      request<void>("PATCH", `/me/tasks/${enc(taskId)}/subtasks/${enc(subtaskId)}`, change),
+
+    /** For good, without a recycle bin. */
+    remove: (taskId: string, subtaskId: string) =>
+      request<void>("DELETE", `/me/tasks/${enc(taskId)}/subtasks/${enc(subtaskId)}`),
+
+    /** Every subtask of the quest exactly once, in the new order. */
+    reorder: (taskId: string, ids: string[]) =>
+      request<void>("PUT", `/me/tasks/${enc(taskId)}/subtasks/order`, { ids }),
+
+    /** task_done: this was the last open one, so the quest is done too. */
+    complete: (taskId: string, subtaskId: string) =>
+      request<{ task_done: boolean }>("POST", `/me/tasks/${enc(taskId)}/subtasks/${enc(subtaskId)}/complete`),
+
+    /** Reopens a done quest too, within the limit of Today (rule Q13). */
+    reopen: (taskId: string, subtaskId: string, date: string) =>
+      request<void>("POST", `/me/tasks/${enc(taskId)}/subtasks/${enc(subtaskId)}/reopen?date=${enc(date)}`),
+  },
 
   /** The quests on Today, and an offer to pick up open quests of an earlier day (rules Q14, Q15). */
   today: (date: string) => request<TodayView>("GET", `/me/today?date=${enc(date)}`),

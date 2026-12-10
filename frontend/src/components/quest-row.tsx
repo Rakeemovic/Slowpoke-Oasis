@@ -1,5 +1,5 @@
 import { Link } from "expo-router";
-import { Check, ChevronRight } from "lucide-react-native";
+import { Check, ChevronRight, Shield } from "lucide-react-native";
 import { Pressable, View } from "react-native";
 
 import type { Task } from "@/api/types";
@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { moduleHue } from "@/lib/hues";
+import { useLexicon } from "@/lib/lexicon";
 import { cn } from "@/lib/utils";
 
 const HUE = moduleHue("quests");
@@ -17,7 +18,9 @@ const HUE = moduleHue("quests");
  * one row, so ticking a quest off never opens it by mistake. On Today an
  * open quest also has "Later", which returns it to the backlog, and an
  * unchecked first step stands in for the quest: large, with the quest's title
- * small above it; its check box checks off only the step (rule Q22).
+ * small above it; its check box checks off only the step. Once the first step
+ * is done, the next open subtask takes its place the same way (rule Q22). A
+ * warden carries a shield and its name in the line below.
  */
 export function QuestRow({
   task,
@@ -26,6 +29,7 @@ export function QuestRow({
   onToggle,
   onLater,
   onFirstStep,
+  onNextStep,
 }: {
   task: Task;
   /** Size, category and dates, see questDetails. */
@@ -35,17 +39,20 @@ export function QuestRow({
   onLater?: () => void;
   /** Shows an unchecked first step instead of the quest (Today only). */
   onFirstStep?: () => void;
+  /** Shows the next open subtask instead of the quest (Today only). */
+  onNextStep?: () => void;
 }) {
+  const { t } = useLexicon();
   const done = task.done_at !== null;
-  const step = onFirstStep && !done && task.first_step && task.first_step_done_at === null ? task.first_step : undefined;
+  const step = done ? undefined : currentStep(task, onFirstStep, onNextStep);
   return (
     <View className="min-h-14 flex-row items-center">
       <Pressable
         role="checkbox"
         aria-checked={done}
-        aria-label={step ? `First step: ${step}` : task.title}
+        aria-label={step ? `${step.label}: ${step.title}` : task.title}
         disabled={busy}
-        onPress={step ? onFirstStep : onToggle}
+        onPress={step?.check ?? onToggle}
         hitSlop={4}
         className="h-14 w-14 items-center justify-center active:bg-accent web:hover:bg-accent/50">
         <View
@@ -68,12 +75,15 @@ export function QuestRow({
               </Text>
             )}
             <Text className={cn("font-medium", done && "text-muted-foreground line-through")} numberOfLines={2}>
-              {step ?? task.title}
+              {step?.title ?? task.title}
             </Text>
-            {!!details && (
-              <Text variant="muted" numberOfLines={1}>
-                {details}
-              </Text>
+            {(task.is_warden || !!details) && (
+              <View className="flex-row items-center gap-1">
+                {task.is_warden && <Icon as={Shield} size={14} className={HUE.icon} />}
+                <Text variant="muted" numberOfLines={1} className="flex-1">
+                  {[task.is_warden && t("warden"), details].filter(Boolean).join(" · ")}
+                </Text>
+              </View>
             )}
           </View>
           {!onLater && <Icon as={ChevronRight} size={18} className="text-muted-foreground" />}
@@ -86,4 +96,18 @@ export function QuestRow({
       )}
     </View>
   );
+}
+
+/**
+ * The step Today shows instead of the quest: the unchecked first step, then
+ * the next open subtask (rule Q22). Only when the list offers to check it off.
+ */
+function currentStep(task: Task, onFirstStep?: () => void, onNextStep?: () => void) {
+  if (onFirstStep && task.first_step && task.first_step_done_at === null) {
+    return { label: "First step", title: task.first_step, check: onFirstStep };
+  }
+  if (onNextStep && task.next_subtask) {
+    return { label: "Next step", title: task.next_subtask.title, check: onNextStep };
+  }
+  return undefined;
 }

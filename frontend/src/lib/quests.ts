@@ -24,9 +24,9 @@ export function sizeLabel(points: number | undefined): string | undefined {
 }
 
 /**
- * The line under a quest's title: size, category and due date, whatever is
- * set, and "Today" for a quest on Today outside the Today screen
- * (`markToday`). The due date is neutral on purpose: no "overdue", no red (concept of
+ * The line under a quest's title: size, progress of its steps, category and
+ * due date, whatever is set, and "Today" for a quest on Today outside the
+ * Today screen (`markToday`). The due date is neutral on purpose: no "overdue", no red (concept of
  * the task module: reward, never punish).
  */
 export function questDetails(task: Task, categoryName: string | undefined, now: string, markToday = true): string {
@@ -34,6 +34,9 @@ export function questDetails(task: Task, categoryName: string | undefined, now: 
   const size = sizeLabel(task.points);
   if (size) {
     parts.push(size);
+  }
+  if (task.subtask_count > 0) {
+    parts.push(stepProgress(task));
   }
   if (categoryName) {
     parts.push(categoryName);
@@ -49,6 +52,14 @@ export function questDetails(task: Task, categoryName: string | undefined, now: 
   }
   return parts.join(" · ");
 }
+
+/** How many of a quest's steps (subtasks) are done, e.g. "2/5 steps". */
+export function stepProgress(task: Task): string {
+  return `${task.subtasks_done}/${task.subtask_count} steps`;
+}
+
+/** The sizes a warden's step can get (rule Q18). */
+export const STEP_SIZES = QUEST_SIZES.slice(0, 3);
 
 /** The local day of a timestamp from the server (UTC), as YYYY-MM-DD. */
 function localDay(timestamp: string): string {

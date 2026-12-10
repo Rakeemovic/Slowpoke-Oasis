@@ -562,6 +562,8 @@ export interface Task {
   first_step_done_at: string | null;
   subtask_count: number;
   subtasks_done: number;
+  /** The first open subtask in order, which Today shows after the first step (rule Q22). */
+  next_subtask?: { id: string; title: string };
   /** The day the task is on Today, as YYYY-MM-DD. */
   focus_date?: string;
   /** null while the task is open. */
@@ -577,6 +579,7 @@ export interface NewTask {
   category_id?: string;
   due_on?: string;
   is_courage?: boolean;
+  is_warden?: boolean;
 }
 
 /** Fields left out stay unchanged; "" or 0 removes an optional value. */
@@ -587,10 +590,24 @@ export type TaskChange = Partial<{
   category_id: string;
   due_on: string;
   is_courage: boolean;
+  is_warden: boolean;
   /** "" removes the first step; another text starts unchecked (rule Q21). */
   first_step: string;
   first_step_done: boolean;
 }>;
+
+/** A step of a quest (rules Q17–Q20). */
+export interface Subtask {
+  id: string;
+  title: string;
+  /** 1, 2 or 3 (XS, S, M), only on wardens; left out without a size. */
+  points?: number;
+  position: number;
+  /** null while open. */
+  done_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
 
 export interface TaskCategory {
   id: string;
