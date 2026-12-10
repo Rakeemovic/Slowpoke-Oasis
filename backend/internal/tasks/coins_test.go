@@ -161,3 +161,40 @@ func TestCompletionReportsANewLevel(t *testing.T) {
 		t.Errorf("51 XP: paid %+v, err %v; want 22 coins and level 3", paid, err)
 	}
 }
+
+func TestAttributesKeepWhatTheCoinsWereCreditedFor(t *testing.T) {
+	_, s := setup(t)
+	r := rewards.New(s.db)
+	ctx := context.Background()
+	newCategory := func(name string, a Attribute) string {
+		id, err := s.CreateCategory(ctx, NewCategory{UserID: "u1", Name: name, Attribute: a}, now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	gym := newCategory("Gym", Strength)
+	study := newCategory("Study", Intelligence)
+	plan := newCategory("Plans", Wisdom)
+
+	lift := create(t, s, NewTask{UserID: "u1", Title: "Lift", Points: 3, CategoryID: gym}, now)
+	create(t, s, NewTask{UserID: "u1", Title: "Not done", Points: 5, CategoryID: gym}, now)
+	brave := create(t, s, NewTask{UserID: "u1", Title: "Exam", Points: 5, CategoryID: study, IsCourage: true}, now)
+	braveWise := create(t, s, NewTask{UserID: "u1", Title: "Plan", Points: 2, CategoryID: plan, IsCourage: true}, now)
+	bare := create(t, s, NewTask{UserID: "u1", Title: "Nothing", Points: 8}, now)
+	for _, id := range []string{lift, brave, braveWise, bare} {
+		completeTask(t, s, id)
+	}
+
+	// G7: moving a quest to another category later moves no points.
+	if err := s.UpdateTask(ctx, "u1", lift, TaskPatch{CategoryID: &study}, now); err != nil {
+		t.Fatal(err)
+	}
+	got := coins(t, r, "u1").Attributes
+	want := map[string]int{"strength": 3, "dexterity": 0, "constitution": 0, "intelligence": 5, "wisdom": 7, "charisma": 0}
+	for a, n := range want {
+		if got[a] != n {
+			t.Errorf("%s = %d, want %d (all: %v)", a, got[a], n, got)
+		}
+	}
+}

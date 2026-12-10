@@ -54,6 +54,10 @@ func TestCoinsOverHTTP(t *testing.T) {
 	if got := coins(bob); got.Balance != 5 || got.XP != 5 || got.Level != 1 || got.Layer != 1 || got.LevelXP != 0 || got.NextLevelXP != 20 {
 		t.Errorf("bob = %+v, want balance and XP 5 on level 1 (0 to 20 XP)", got)
 	}
+	// G7: all six attributes, even without points (the task has no category).
+	if got := coins(bob).Attributes; len(got) != 6 || got["wisdom"] != 0 {
+		t.Errorf("attributes = %v, want six at 0", got)
+	}
 	if got := coins(alice); got.Balance != 0 || got.XP != 0 {
 		t.Errorf("alice = %+v, want nothing", got)
 	}

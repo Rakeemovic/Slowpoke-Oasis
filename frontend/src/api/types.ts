@@ -614,7 +614,12 @@ export interface Coins {
   /** XP where the current level starts and the next one begins. */
   level_xp: number;
   next_level_xp: number;
+  /** Points of each of the six attributes; never drop (rule G7). */
+  attributes: Record<Attribute, number>;
 }
+
+/** The six character attributes (decided in #61). */
+export type Attribute = "strength" | "dexterity" | "constitution" | "intelligence" | "wisdom" | "charisma";
 
 /** A step of a quest (rules Q17–Q20). */
 export interface Subtask {
