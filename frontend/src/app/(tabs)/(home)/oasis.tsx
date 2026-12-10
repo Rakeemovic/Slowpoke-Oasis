@@ -1,5 +1,5 @@
 import { Link } from "expo-router";
-import { CakeSlice, Coffee, Soup, type LucideIcon } from "lucide-react-native";
+import { CakeSlice, Coffee, Flame, Soup, type LucideIcon } from "lucide-react-native";
 import { useState } from "react";
 import { Pressable, View } from "react-native";
 import { toast } from "sonner-native";
@@ -32,6 +32,7 @@ const loadTeahouse = () => Promise.all([teahouse.rewards(), tasks.coins(), teaho
  * redeemed with coins at once, without anyone confirming. A reward the
  * balance does not cover says how many coins are missing. A toast offers to
  * undo a redemption, and "Recently enjoyed" can undo it all day (rule G11).
+ * The campfire, the weekly rest (#80), is reachable from here at any time.
  */
 export default function OasisScreen() {
   const { t } = useLexicon();
@@ -77,6 +78,16 @@ export default function OasisScreen() {
 
   return (
     <Screen floating={<FloatingAction label="New reward" href="/rewards/new" />}>
+      <ListSection>
+        <ListRow
+          icon={Flame}
+          hue={HUE}
+          title={t("campfire")}
+          subtitle={`${t("weeklyRest")} and ${t("weeklyPath").toLowerCase()}`}
+          href="/campfire"
+        />
+      </ListSection>
+
       <View className="flex-row items-center gap-3 px-1">
         <View className="flex-1">
           <Text variant="overline" role="heading" aria-level={2}>

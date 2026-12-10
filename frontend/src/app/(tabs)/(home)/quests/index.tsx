@@ -1,5 +1,5 @@
 import { router } from "expo-router";
-import { DoorOpen } from "lucide-react-native";
+import { DoorOpen, Flame } from "lucide-react-native";
 import { useCallback, useMemo, useState } from "react";
 import { Pressable, View } from "react-native";
 
@@ -8,7 +8,7 @@ import type { Task } from "@/api/types";
 import { CarryOverCard } from "@/components/carry-over-card";
 import { ErrorMessage } from "@/components/error-message";
 import { KindButton, Segmented } from "@/components/kind-button";
-import { ListSection } from "@/components/list";
+import { ListRow, ListSection } from "@/components/list";
 import { PickQuestSheet } from "@/components/pick-quest-sheet";
 import { QuestRow } from "@/components/quest-row";
 import { Screen } from "@/components/screen";
@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Text } from "@/components/ui/text";
+import { WeeklyPath } from "@/components/weekly-path";
 import { useLoader } from "@/hooks/use-loader";
 import { useQuestActions } from "@/hooks/use-quest-actions";
 import { today } from "@/lib/dates";
@@ -39,7 +40,8 @@ const loadCategories = () => tasks.categories();
  * energy check-in at the top sorts the backlog when picking (#51). Quests of
  * routines have their own section below; one of an earlier day this week only
  * names its weekday, it is never "missed" (rule Q25). Below them the weekly
- * streak (rule Q28).
+ * streak (rule Q28). On and after the rest day a card leads to the weekly
+ * rest at the campfire, and the path chosen there stays on top (rules Q31, Q33).
  */
 export default function TodayScreen() {
   const { t } = useLexicon();
@@ -61,7 +63,7 @@ export default function TodayScreen() {
       </Screen>
     );
   }
-  const { date, main, quick, routines, streak, open_main: openMain, max_open_main: maxOpenMain, carry_over: offer } =
+  const { date, main, quick, routines, streak, weekly_rest: rest, open_main: openMain, max_open_main: maxOpenMain, carry_over: offer } =
     view.data;
   const room = Math.max(0, maxOpenMain - openMain);
 
@@ -88,6 +90,19 @@ export default function TodayScreen() {
 
   return (
     <Screen>
+      {rest.due && (
+        <ListSection>
+          <ListRow
+            icon={Flame}
+            hue={HUE}
+            title={t("weeklyRest")}
+            subtitle={`Look back on your week at the ${t("campfire").toLowerCase()}`}
+            href="/campfire"
+          />
+        </ListSection>
+      )}
+      {rest.path.length > 0 && <WeeklyPath title={t("weeklyPath")} path={rest.path} />}
+
       <EnergyCheckIn energy={energy} onChange={setEnergy} />
 
       {offer && (

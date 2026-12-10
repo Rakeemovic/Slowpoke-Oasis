@@ -712,6 +712,23 @@ export interface TodayView {
   /** Quests of routines this week up to today: open ones and today's (rule Q25). */
   routines: Task[];
   streak: Streak;
+  /** Whether the weekly rest is open, and this week's path (rules Q31, Q33). */
+  weekly_rest: { due: boolean; path: string[] };
+}
+
+/** The weekly rest of today with the campfire report of the 7 days before the rest day (rules Q31-Q33). */
+export interface WeeklyRest {
+  rest_on: string;
+  from: string;
+  until: string;
+  due: boolean;
+  /** Quests completed between from and until, oldest first. */
+  quests: Task[];
+  coins: number;
+  streak_weeks: number;
+  level: number;
+  layer: number;
+  path: string[];
 }
 
 /** Weeks with every routine quest done in a row; a rest week pauses it (rules Q28, Q29). */

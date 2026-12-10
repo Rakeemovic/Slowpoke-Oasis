@@ -86,6 +86,7 @@ function RootNavigator() {
           {/* The title is the brand term, which the screen sets itself. */}
           <Stack.Screen name="quests/[questId]" />
           <Stack.Screen name="focus/[questId]" options={{ title: "Focus timer" }} />
+          <Stack.Screen name="campfire" />
           <Stack.Screen name="rewards/new" options={{ title: "New reward" }} />
           <Stack.Screen name="rewards/[rewardId]" options={{ title: "Reward" }} />
         </Stack.Protected>
