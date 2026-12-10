@@ -3,7 +3,7 @@ import { toast } from "sonner-native";
 
 import { tasks } from "@/api/endpoints";
 import type { Task } from "@/api/types";
-import { doneMessage } from "@/lib/coins";
+import { celebrateLevel, doneMessage } from "@/lib/coins";
 import { today } from "@/lib/dates";
 import { errorMessage } from "@/lib/errors";
 import { useLexicon } from "@/lib/lexicon";
@@ -42,8 +42,9 @@ export function useQuestActions(reload: () => Promise<unknown>) {
         if (task.done_at !== null) {
           return tasks.reopen(task.id, today());
         }
-        const { coins } = await tasks.complete(task.id);
-        return doneMessage(`${t("quest")} done`, coins, t);
+        const paid = await tasks.complete(task.id);
+        celebrateLevel(paid, t);
+        return doneMessage(`${t("quest")} done`, paid, t);
       }),
     /** Checks off the first step; Today then shows the quest itself (rule Q22). */
     checkFirstStep: (task: Task) =>
@@ -58,8 +59,9 @@ export function useQuestActions(reload: () => Promise<unknown>) {
         return Promise.resolve();
       }
       return run(task, async () => {
-        const { task_done, coins } = await tasks.subtasks.complete(task.id, step.id);
-        return doneMessage(task_done ? `${t("quest")} done` : "Step done", coins, t);
+        const paid = await tasks.subtasks.complete(task.id, step.id);
+        celebrateLevel(paid, t);
+        return doneMessage(paid.task_done ? `${t("quest")} done` : "Step done", paid, t);
       });
     },
     putOnToday: (task: Task) =>

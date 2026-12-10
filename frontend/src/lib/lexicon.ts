@@ -27,6 +27,12 @@ const TERMS = {
   xp: { game: "XP", neutral: "Points earned" },
   floor: { game: "Floor", neutral: "Level" },
   layer: { game: "Layer", neutral: "Stage" },
+  // The five layers of the dungeon, by level (rule G6).
+  layer1: { game: "Sand Vaults", neutral: "Stage 1" },
+  layer2: { game: "Crystal Grottos", neutral: "Stage 2" },
+  layer3: { game: "Sunken City", neutral: "Stage 3" },
+  layer4: { game: "Star Maw", neutral: "Stage 4" },
+  layer5: { game: "The Deep", neutral: "Stage 5" },
   waypoint: { game: "Waypoint", neutral: "Milestone" },
   teahouse: { game: "Teahouse", neutral: "Rewards" },
   findsShelf: { game: "Finds shelf", neutral: "Achievements" },
