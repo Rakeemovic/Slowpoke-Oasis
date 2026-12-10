@@ -6,8 +6,8 @@ import { useLexicon } from "@/lib/lexicon";
 
 /**
  * The Quests module. Its parts are pills at the top like in Money: Today,
- * the quests picked for the day, the backlog with every quest, and the
- * character sheet with floor, coins and attributes. Opening a
+ * the quests picked for the day, the backlog with every quest, the routines
+ * that bring quests back on fixed weekdays, and the character sheet with floor, coins and attributes. Opening a
  * quest to edit it goes on top with a back button.
  */
 export default function QuestsLayout() {
@@ -20,6 +20,7 @@ export default function QuestsLayout() {
         screenOptions={{ headerShown: false, tabBarPosition: "top" }}>
         <Tabs.Screen name="index" options={{ title: "Today" }} />
         <Tabs.Screen name="backlog" options={{ title: "Backlog" }} />
+        <Tabs.Screen name="routines" options={{ title: "Routines" }} />
         <Tabs.Screen name="character" options={{ title: t("character") }} />
       </Tabs>
     </>
