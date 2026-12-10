@@ -3,6 +3,7 @@ package api
 import (
 	"encoding/json"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/Rakeemovic/slowpoke-oasis/backend/internal/tasks"
@@ -46,6 +47,7 @@ func TestTasksOverHTTP(t *testing.T) {
 	id := decodeID(t, rec.Body.Bytes())
 	rec = doToken(t, h, http.MethodPatch, "/me/tasks/"+id, bob, map[string]any{
 		"points": 8, "category_id": paperwork, "due_on": "2027-07-31", "is_courage": true,
+		"first_step": "Open the folder", "first_step_done": true,
 	})
 	if rec.Code != http.StatusNoContent {
 		t.Fatalf("patch: status %d, body %s", rec.Code, rec.Body)
@@ -55,7 +57,8 @@ func TestTasksOverHTTP(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &task); err != nil {
 		t.Fatal(err)
 	}
-	if task.Points != 8 || task.CategoryID != paperwork || task.DueOn != "2027-07-31" || !task.IsCourage || task.DoneAt != nil {
+	if task.Points != 8 || task.CategoryID != paperwork || task.DueOn != "2027-07-31" || !task.IsCourage || task.DoneAt != nil ||
+		task.FirstStep != "Open the folder" || task.FirstStepDoneAt == nil {
 		t.Errorf("task = %+v", task)
 	}
 
@@ -99,11 +102,12 @@ func TestTasksOverHTTP(t *testing.T) {
 func TestTaskValidationOverHTTP(t *testing.T) {
 	h := newTestHandler(t)
 	_, bob := register(t, h, "bob")
-	tests := []struct {
+	type taskCase struct {
 		method, path string
 		body         map[string]any
 		want         int
-	}{
+	}
+	tests := []taskCase{
 		{http.MethodPost, "/me/tasks", map[string]any{"title": " "}, http.StatusBadRequest},
 		{http.MethodPost, "/me/tasks", map[string]any{"title": "x", "points": 4}, http.StatusBadRequest},
 		{http.MethodPost, "/me/tasks", map[string]any{"title": "x", "due_on": "31.07.2027"}, http.StatusBadRequest},
@@ -114,6 +118,12 @@ func TestTaskValidationOverHTTP(t *testing.T) {
 		{http.MethodPatch, "/me/task-categories/nope", map[string]any{"archived": true}, http.StatusNotFound},
 		{http.MethodGet, "/me/tasks", nil, http.StatusOK},
 	}
+	rec := doToken(t, h, http.MethodPost, "/me/tasks", bob, map[string]any{"title": "Stepless"})
+	stepless := "/me/tasks/" + decodeID(t, rec.Body.Bytes())
+	tests = append(tests,
+		taskCase{http.MethodPatch, stepless, map[string]any{"first_step_done": true}, http.StatusConflict},
+		taskCase{http.MethodPatch, stepless, map[string]any{"first_step": strings.Repeat("x", 201)}, http.StatusBadRequest},
+	)
 	for _, tt := range tests {
 		if rec := doToken(t, h, tt.method, tt.path, bob, tt.body); rec.Code != tt.want {
 			t.Errorf("%s %s %v: status %d, want %d (body %s)", tt.method, tt.path, tt.body, rec.Code, tt.want, rec.Body)

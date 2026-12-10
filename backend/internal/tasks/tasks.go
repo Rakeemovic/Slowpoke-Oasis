@@ -20,6 +20,8 @@ var (
 	ErrInvalidDueDate = errors.New("due_on must be a date as YYYY-MM-DD")
 	ErrAlreadyDone    = errors.New("this task is already done")
 	ErrNotDone        = errors.New("this task is not done")
+	ErrInvalidStep    = errors.New("first_step must have between 1 and 200 characters, or be empty to remove it")
+	ErrNoFirstStep    = errors.New("this task has no first step to check off")
 )
 
 // maxNoteRunes limits a task's note (rule Q2).
@@ -50,6 +52,10 @@ type Task struct {
 	IsCourage  bool
 	// IsWarden marks a big task whose subtasks carry sizes (rule Q16).
 	IsWarden bool
+	// FirstStep is a step under two minutes that Today shows until
+	// FirstStepDoneAt is set (rules Q21, Q22).
+	FirstStep       string
+	FirstStepDoneAt string
 	// SubtaskCount and SubtasksDone count the task's subtasks (rule Q17).
 	SubtaskCount int
 	SubtasksDone int
@@ -93,6 +99,10 @@ type TaskPatch struct {
 	DueOn      *string
 	IsCourage  *bool
 	IsWarden   *bool
+	// FirstStep "" removes the first step; a different text resets its check
+	// (rule Q21). FirstStepDone checks it off or clears the check (rule Q22).
+	FirstStep     *string
+	FirstStepDone *bool
 }
 
 // Status selects tasks in a list.
@@ -153,13 +163,14 @@ func nullIfZero(v int) any {
 // returns the matching targets.
 const taskColumns = `t.id, t.title, COALESCE(t.note, ''), COALESCE(t.points, 0),
 	COALESCE(t.category_id, ''), COALESCE(t.due_on, ''), t.is_courage, t.is_warden,
+	COALESCE(t.first_step, ''), COALESCE(t.first_step_done_at, ''),
 	(SELECT COUNT(*) FROM subtask s WHERE s.task_id = t.id),
 	(SELECT COUNT(*) FROM subtask s WHERE s.task_id = t.id AND s.done_at IS NOT NULL),
 	COALESCE(t.focus_date, ''), COALESCE(t.done_at, ''), t.created_at, t.updated_at`
 
 func (t *Task) scanTargets() []any {
 	return []any{&t.ID, &t.Title, &t.Note, &t.Points, &t.CategoryID, &t.DueOn,
-		&t.IsCourage, &t.IsWarden, &t.SubtaskCount, &t.SubtasksDone, &t.FocusDate, &t.DoneAt, &t.CreatedAt, &t.UpdatedAt}
+		&t.IsCourage, &t.IsWarden, &t.FirstStep, &t.FirstStepDoneAt, &t.SubtaskCount, &t.SubtasksDone, &t.FocusDate, &t.DoneAt, &t.CreatedAt, &t.UpdatedAt}
 }
 
 // CreateTask adds a task for a user and returns its ID. A chosen category
@@ -260,10 +271,15 @@ func (s *Store) UpdateTask(ctx context.Context, userID, id string, p TaskPatch, 
 				return err
 			}
 		}
+		stepSets, stepArgs, err := current.firstStepChanges(p, store.Timestamp(now))
+		if err != nil {
+			return err
+		}
+		sets, args := append(sets, stepSets...), append(args, stepArgs...)
 		if len(sets) == 0 {
 			return nil
 		}
-		sets, args := append(sets, "updated_at = ?"), append(args, store.Timestamp(now))
+		sets, args = append(sets, "updated_at = ?"), append(args, store.Timestamp(now))
 		_, err = tx.ExecContext(ctx,
 			`UPDATE task SET `+strings.Join(sets, ", ")+` WHERE id = ? AND user_id = ?`,
 			append(args, id, userID)...)
@@ -311,6 +327,40 @@ func taskChanges(p TaskPatch) ([]string, []any, error) {
 	}
 	if p.IsWarden != nil {
 		set("is_warden = ?", *p.IsWarden)
+	}
+	return sets, args, nil
+}
+
+// firstStepChanges turns the first-step fields of a patch into SET clauses.
+// A different text is a new step and starts unchecked; clearing the text
+// clears the check (rule Q21). Checking off needs a first step, the new one
+// if the patch sets it (rule Q22); checking off a done step keeps its time.
+func (st taskState) firstStepChanges(p TaskPatch, ts string) ([]string, []any, error) {
+	var sets []string
+	var args []any
+	step, doneAt := st.firstStep, st.firstStepDoneAt
+	if p.FirstStep != nil {
+		next := strings.TrimSpace(*p.FirstStep)
+		if utf8.RuneCountInString(next) > 200 {
+			return nil, nil, ErrInvalidStep
+		}
+		if next != step {
+			step, doneAt = next, ""
+			sets, args = append(sets, "first_step = ?"), append(args, store.NullIfEmpty(step))
+		}
+	}
+	if p.FirstStepDone != nil {
+		switch {
+		case *p.FirstStepDone && step == "":
+			return nil, nil, ErrNoFirstStep
+		case *p.FirstStepDone && doneAt == "":
+			doneAt = ts
+		case !*p.FirstStepDone:
+			doneAt = ""
+		}
+	}
+	if doneAt != st.firstStepDoneAt {
+		sets, args = append(sets, "first_step_done_at = ?"), append(args, store.NullIfEmpty(doneAt))
 	}
 	return sets, args, nil
 }
