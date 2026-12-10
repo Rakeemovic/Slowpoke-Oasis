@@ -7,6 +7,7 @@ import (
 
 	"github.com/Rakeemovic/slowpoke-oasis/backend/internal/auth"
 	"github.com/Rakeemovic/slowpoke-oasis/backend/internal/ledger"
+	"github.com/Rakeemovic/slowpoke-oasis/backend/internal/rewards"
 	"github.com/Rakeemovic/slowpoke-oasis/backend/internal/store"
 	"github.com/Rakeemovic/slowpoke-oasis/backend/internal/tasks"
 )
@@ -82,6 +83,9 @@ var statusByError = []struct {
 		tasks.ErrInvalidStep,
 		tasks.ErrInvalidSubtaskOrder,
 		tasks.ErrInvalidWeekdays,
+		rewards.ErrInvalidRewardName,
+		rewards.ErrInvalidCourse,
+		rewards.ErrInvalidPrice,
 	}},
 	{http.StatusUnauthorized, []error{
 		auth.ErrInvalidCredentials,
@@ -111,6 +115,8 @@ var statusByError = []struct {
 		tasks.ErrCategoryNotFound,
 		tasks.ErrSubtaskNotFound,
 		tasks.ErrRoutineNotFound,
+		rewards.ErrRewardNotFound,
+		rewards.ErrRedemptionNotFound,
 	}},
 	// The request is valid but does not fit the current state of the data.
 	{http.StatusConflict, []error{
@@ -153,6 +159,9 @@ var statusByError = []struct {
 		tasks.ErrTaskIsDone,
 		tasks.ErrSubtaskAlreadyDone,
 		tasks.ErrSubtaskNotDone,
+		rewards.ErrRewardLimit,
+		rewards.ErrNotEnoughCoins,
+		rewards.ErrUndoTooLate,
 	}},
 	{http.StatusTooManyRequests, []error{
 		auth.ErrTooManyAttempts,

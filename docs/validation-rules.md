@@ -125,7 +125,7 @@ Open occurrences (`GET /ledgers/{ledger}/recurring-payments/due?date=`) are thos
 
 ## Tasks (`task`, `task_category`, `subtask`)
 
-Personal tasks ("quests" in game mode) and the Today view. Coins and XP build on them (rules G1–G5).
+Personal tasks ("quests" in game mode) and the Today view. Coins and XP build on them (rules G1–G7); the teahouse spends coins (G8–G11).
 
 | ID | Rule | Enforced by |
 |---|---|---|
@@ -173,6 +173,10 @@ Coins reward finished quests (issue #62); the XP they add up to make the level (
 | G5 | `GET /me/coins` answers `balance` (sum of all entries) and `xp` (sum of all coins ever earned, positive entries only). Both are computed, never stored; XP never drops. | App |
 | G6 | The level (floor) follows from XP: level n starts at 5 × (n − 1) × (n + 2) XP for levels 2 to 20 (20, 50, 90, … 2,090), every further level costs 200 XP more (21 at 2,290); level 1 starts at 0 and there is no highest level (decided 2026-12-05). Layers: 1 Sand Vaults (levels 1–4), 2 Crystal Grottos (5–10), 3 Sunken City (11–16), 4 Star Maw (17–20), 5 The Deep (21 and up); the app names them through the lexicon ("Stage 1" to "Stage 5" in neutral mode). `GET /me/coins` adds `level`, `layer`, `level_xp` (where the level starts) and `next_level_xp`. A completion that reaches a new level answers `level_reached` next to `coins`. | App |
 | G7 | Each of the six character attributes (strength, dexterity, constitution, intelligence, wisdom, charisma; decided in #61) is the sum of the coins earned for quests whose category carried it when the coins were credited. Coins of a quest marked as taking courage also count for wisdom, once if its category is wisdom already. Each coin entry stores the attribute and the courage mark at the time of the credit, so changing the category or purging the quest never moves or removes points; attributes never drop (decided 2026-12-10). `GET /me/coins` adds `attributes` with all six. | App |
+| G8 | Each user has their own teahouse rewards (decided 2026-12-10 in #65): a name (1–100 characters), a course (`tea`, `meal` or `sweets`, which only groups the menu) and a price of 1 to 9,999 coins set by the user; at most 50 rewards. Only the owner sees, changes or deletes them; another user's reward answers 404. Deleting is final. `GET /me/rewards` lists them by course (tea, meal, sweets), then price. | DB + App |
+| G9 | Every account starts with six rewards, two per course: "A fancy tea or coffee" (5), "An episode of a series" (8), "A long bath" (20), "Order takeaway" (25), "A cinema evening" (60), "Something from my wish list" (100). New accounts get them at registration, existing ones by migration 0031 (not the placeholder `former-member`). | App |
+| G10 | `POST /me/rewards/{reward}/redeem?date=` spends the price as a negative coin entry (reason `reward`), without a confirmation by anyone, as often as the balance allows; a price above the balance answers 409. It answers 201 with the redemption's `id` and the `balance` left. Redeeming never lowers XP, which only counts coins earned (G5). The entry keeps the reward's name, so a deleted reward stays in the history. | App |
+| G11 | `GET /me/redemptions?date=` lists the latest 10 redemptions, newest first, with `name`, `price`, `redeemed_on` and `can_undo`. `DELETE /me/redemptions/{redemption}?date=` takes one back and returns its coins, only on the day it was redeemed (the app's date); later answers 409. | App |
 
 ## Permissions
 

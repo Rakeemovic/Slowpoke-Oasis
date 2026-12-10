@@ -1,4 +1,4 @@
-// Package rewards keeps the coin ledger (rules G1-G5): every coin a user
+// Package rewards keeps the coin ledger (rules G1-G7) and the teahouse (G8-G11): every coin a user
 // earns or spends is one entry, and balance and XP are computed from the
 // entries, never stored. Other packages credit coins inside their own
 // database transaction, so a reward is paid exactly when its cause happens.
@@ -182,9 +182,12 @@ func (s *Store) attributePoints(ctx context.Context, userID string) (map[string]
 	return points, rows.Err()
 }
 
-// RemoveUserData removes a user's coins as part of deleting the account in
-// tx (rule G1).
+// RemoveUserData removes a user's coins and rewards as part of deleting the
+// account in tx (rules G1, G8).
 func RemoveUserData(ctx context.Context, tx *sql.Tx, userID string) error {
-	_, err := tx.ExecContext(ctx, `DELETE FROM coin_entry WHERE user_id = ?`, userID)
+	if _, err := tx.ExecContext(ctx, `DELETE FROM coin_entry WHERE user_id = ?`, userID); err != nil {
+		return err
+	}
+	_, err := tx.ExecContext(ctx, `DELETE FROM reward WHERE user_id = ?`, userID)
 	return err
 }

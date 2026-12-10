@@ -88,7 +88,8 @@ A pot groups planned amounts and collects transactions.
 - A task's category must belong to the same user (composite foreign key on `(user_id, category_id)`). Both tables are removed with the account (rule Q11).
 
 ### Coins
-- `coin_entry`: id, user_id or household_id (exactly one), amount (never 0), reason (`task`, `subtask`, `warden_bonus`, `streak_bonus`), task_id, subtask_id, week_of (Monday of the week a streak bonus is for), attribute, is_courage, created_at. One entry per coin booking; balance and XP are sums over the entries and never stored (rules G1 to G5). `task_id`/`subtask_id` name the cause, are set to empty when it is removed for good, and make each cause pay once (unique indexes).
+- `coin_entry`: id, user_id or household_id (exactly one), amount (never 0), reason (`task`, `subtask`, `warden_bonus`, `streak_bonus`), task_id, subtask_id, week_of (Monday of the week a streak bonus is for), attribute, is_courage, created_at. One entry per coin booking; balance and XP are sums over the entries and never stored (rules G1 to G5). `task_id`/`subtask_id` name the cause, are set to empty when it is removed for good, and make each cause pay once (unique indexes). A redemption in the teahouse is an entry with reason `reward` and a negative amount; it keeps `reward_id` (empty once the reward is deleted), `reward_name` and `redeemed_on` (the app's date, rules G10, G11).
+- `reward`: id, user_id, name (1–100), course (`tea`, `meal`, `sweets`), price (1–9,999 coins), created_at. The teahouse menu of one user (rules G8, G9).
 
 ## Calculations
 
