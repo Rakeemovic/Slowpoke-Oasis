@@ -786,3 +786,11 @@ export interface ShoppingItemInput {
   quantity_note?: string;
   aisle?: Aisle | "";
 }
+
+/** The user's open shopping trip (rule B1). */
+export interface ShoppingTrip {
+  id: string;
+  started_at: string;
+  /** Household lists first; household_id is null for a personal list. */
+  lists: { id: string; name: string; household_id: string | null }[];
+}
