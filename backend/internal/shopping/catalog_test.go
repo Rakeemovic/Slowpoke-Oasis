@@ -1,0 +1,97 @@
+package shopping
+
+import (
+	"context"
+	"errors"
+	"testing"
+
+	"github.com/Rakeemovic/slowpoke-oasis/backend/internal/store"
+)
+
+var alice = Actor{UserID: "u1", IsOwner: true}
+
+// S3: a product only points to an article and a shop of its own scope.
+func TestCatalogStaysInItsScope(t *testing.T) {
+	db, s := setup(t)
+	ctx := context.Background()
+	personal, household := Scope{UserID: "u1"}, Scope{HouseholdID: "h1"}
+	sharedID, _, err := s.CreateArticle(ctx, household, alice, NewArticle{Name: "Rice", Dimension: "mass"}, testNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO shop (id, household_id, name, created_by, created_at) VALUES ('s1', 'h1', 'Market', 'u1', '')`); err != nil {
+		t.Fatal(err)
+	}
+
+	// The app answers 404 or 400 before the database sees it ...
+	if _, err := s.CreateProduct(ctx, personal, alice, sharedID, NewProduct{PackageAmount: 500}, testNow); !errors.Is(err, ErrArticleNotFound) {
+		t.Errorf("product of a household article in the personal scope: %v", err)
+	}
+	mineID, _, err := s.CreateArticle(ctx, personal, alice, NewArticle{Name: "Rice", Dimension: "mass"}, testNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.CreateProduct(ctx, personal, alice, mineID, NewProduct{PackageAmount: 500, ShopID: "s1"}, testNow); !errors.Is(err, ErrInvalidShop) {
+		t.Errorf("personal product in a household shop: %v", err)
+	}
+
+	// ... and the composite foreign keys hold behind it.
+	for _, q := range []string{
+		`INSERT INTO product (id, article_id, user_id, package_amount, created_by, created_at) VALUES ('p1', '` + sharedID + `', 'u1', 1, 'u1', '')`,
+		`INSERT INTO product (id, article_id, user_id, package_amount, shop_id, created_by, created_at) VALUES ('p2', '` + mineID + `', 'u1', 1, 's1', 'u1', '')`,
+		`INSERT INTO shopping_list (id, user_id, name, shop_id, created_at) VALUES ('l1', 'u1', 'Weekly', 's1', '')`,
+	} {
+		if _, err := db.Exec(q); !store.IsConstraintViolation(err) {
+			t.Errorf("%s: err %v, want constraint violation", q, err)
+		}
+	}
+}
+
+// C11, C8: in use, an article or product is archived, not deleted; the
+// oldest active product takes over as the default.
+func TestCatalogArchivesWhatIsInUse(t *testing.T) {
+	db, s := setup(t)
+	ctx := context.Background()
+	sc := Scope{UserID: "u1"}
+	articleID, firstID, err := s.CreateArticle(ctx, sc, alice,
+		NewArticle{Name: "Milk", Dimension: "volume", Product: &NewProduct{PackageAmount: 1000}}, testNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	secondID, err := s.CreateProduct(ctx, sc, alice, articleID, NewProduct{Name: "Oat", PackageAmount: 1000}, testNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	listID, err := s.CreateList(ctx, sc, "Weekly", testNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Article items come with #140; until then the test writes one directly.
+	if _, err := db.Exec(`INSERT INTO shopping_item (id, list_id, article_id, product_id, added_by, created_at)
+		VALUES ('i1', ?, ?, ?, 'u1', '')`, listID, articleID, firstID); err != nil {
+		t.Fatal(err)
+	}
+
+	archived, err := s.RemoveProduct(ctx, sc, alice, articleID, firstID, testNow)
+	if err != nil || !archived {
+		t.Fatalf("remove the product in use: archived %v, err %v", archived, err)
+	}
+	archived, err = s.RemoveArticle(ctx, sc, alice, articleID, testNow)
+	if err != nil || !archived {
+		t.Fatalf("remove the article in use: archived %v, err %v", archived, err)
+	}
+	articles, err := s.Articles(ctx, sc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := articles[0]
+	if !a.Archived || len(a.Products) != 2 || a.Products[0].ID != secondID || !a.Products[0].IsDefault ||
+		!a.Products[1].Archived || a.Products[1].IsDefault {
+		t.Errorf("after archiving: %+v, want the archived article with Oat as default", a)
+	}
+
+	// An archived article takes no new products until restored.
+	if _, err := s.CreateProduct(ctx, sc, alice, articleID, NewProduct{PackageAmount: 500}, testNow); !errors.Is(err, ErrArticleArchived) {
+		t.Errorf("product on an archived article: %v", err)
+	}
+}

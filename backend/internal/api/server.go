@@ -114,7 +114,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("DELETE /households/{household}/members/{user}", s.removeHouseholdMember)
 	mux.HandleFunc("PUT /households/{household}/owner/{user}", s.transferHouseholdOwnership)
 
-	// Shopping lists and their items, personal or of a household (rules S1-S11).
+	// Shopping lists, their items and the catalog, personal or of a household (rules S, C).
 	for _, prefix := range []string{"/me", "/households/{household}"} {
 		mux.HandleFunc("GET "+prefix+"/shopping-lists", s.listShoppingLists)
 		mux.HandleFunc("POST "+prefix+"/shopping-lists", s.createShoppingList)
@@ -123,6 +123,17 @@ func (s *Server) Routes() http.Handler {
 		mux.HandleFunc("POST "+prefix+"/shopping-lists/{list}/items", s.createShoppingItem)
 		mux.HandleFunc("PATCH "+prefix+"/shopping-lists/{list}/items/{item}", s.updateShoppingItem)
 		mux.HandleFunc("DELETE "+prefix+"/shopping-lists/{list}/items/{item}", s.deleteShoppingItem)
+		mux.HandleFunc("GET "+prefix+"/articles", s.listArticles)
+		mux.HandleFunc("POST "+prefix+"/articles", s.createArticle)
+		mux.HandleFunc("PATCH "+prefix+"/articles/{article}", s.updateArticle)
+		mux.HandleFunc("DELETE "+prefix+"/articles/{article}", s.removeArticle)
+		mux.HandleFunc("POST "+prefix+"/articles/{article}/products", s.createProduct)
+		mux.HandleFunc("PATCH "+prefix+"/articles/{article}/products/{product}", s.updateProduct)
+		mux.HandleFunc("DELETE "+prefix+"/articles/{article}/products/{product}", s.removeProduct)
+		mux.HandleFunc("GET "+prefix+"/shops", s.listShops)
+		mux.HandleFunc("POST "+prefix+"/shops", s.createShop)
+		mux.HandleFunc("PATCH "+prefix+"/shops/{shop}", s.updateShop)
+		mux.HandleFunc("DELETE "+prefix+"/shops/{shop}", s.removeShop)
 	}
 	// Shopping trips (rules B1-B3).
 	mux.HandleFunc("POST /me/shopping-trip", s.startShoppingTrip)
