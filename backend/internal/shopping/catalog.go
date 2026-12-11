@@ -209,47 +209,57 @@ func (s *Store) CreateArticle(ctx context.Context, sc Scope, a Actor, in NewArti
 			return "", "", err
 		}
 	}
-	articleID, productID := store.NewID(), ""
+	var articleID, productID string
 	err = store.InTx(ctx, s.db, func(tx *sql.Tx) error {
-		cond, arg := sc.where()
-		var existing string
-		err := tx.QueryRowContext(ctx,
-			`SELECT id FROM article WHERE lower(name) = lower(?) AND `+cond, name, arg).Scan(&existing)
-		if err == nil {
-			return &ArticleNameUsedError{ArticleID: existing}
-		}
-		if !errors.Is(err, sql.ErrNoRows) {
-			return err
-		}
-		var count int
-		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM article WHERE `+cond, arg).Scan(&count); err != nil {
-			return err
-		}
-		if count >= maxArticles {
-			return ErrArticleLimit
-		}
-		if err := checkCategory(ctx, tx, sc, in.CategoryID); err != nil {
-			return err
-		}
-		if _, err := tx.ExecContext(ctx, `
-			INSERT INTO article (id, user_id, household_id, name, dimension, piece_grams, aisle, category_id,
-			                     created_by, created_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			articleID, store.NullIfEmpty(sc.UserID), store.NullIfEmpty(sc.HouseholdID), name, in.Dimension,
-			nullIfZero(in.PieceGrams), store.NullIfEmpty(in.Aisle), store.NullIfEmpty(in.CategoryID),
-			a.UserID, store.Timestamp(now)); err != nil {
-			return err
-		}
-		if in.Product == nil {
-			return nil
-		}
-		productID = store.NewID()
-		return insertProduct(ctx, tx, sc, a, articleID, productID, product, now)
+		var err error
+		articleID, productID, err = insertArticle(ctx, tx, sc, a, name, in, product, now)
+		return err
 	})
 	if err != nil {
 		return "", "", err
 	}
 	return articleID, productID, nil
+}
+
+// insertArticle stores a checked article, and its first product if in has
+// one, inside the caller's transaction.
+func insertArticle(ctx context.Context, tx *sql.Tx, sc Scope, a Actor, name string, in NewArticle, product NewProduct,
+	now time.Time) (string, string, error) {
+	cond, arg := sc.where()
+	var existing string
+	err := tx.QueryRowContext(ctx,
+		`SELECT id FROM article WHERE lower(name) = lower(?) AND `+cond, name, arg).Scan(&existing)
+	if err == nil {
+		return "", "", &ArticleNameUsedError{ArticleID: existing}
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return "", "", err
+	}
+	var count int
+	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM article WHERE `+cond, arg).Scan(&count); err != nil {
+		return "", "", err
+	}
+	if count >= maxArticles {
+		return "", "", ErrArticleLimit
+	}
+	if err := checkCategory(ctx, tx, sc, in.CategoryID); err != nil {
+		return "", "", err
+	}
+	articleID := store.NewID()
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO article (id, user_id, household_id, name, dimension, piece_grams, aisle, category_id,
+		                     created_by, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		articleID, store.NullIfEmpty(sc.UserID), store.NullIfEmpty(sc.HouseholdID), name, in.Dimension,
+		nullIfZero(in.PieceGrams), store.NullIfEmpty(in.Aisle), store.NullIfEmpty(in.CategoryID),
+		a.UserID, store.Timestamp(now)); err != nil {
+		return "", "", err
+	}
+	if in.Product == nil {
+		return articleID, "", nil
+	}
+	productID := store.NewID()
+	return articleID, productID, insertProduct(ctx, tx, sc, a, articleID, productID, product, now)
 }
 
 // UpdateArticle renames an article, changes its dimension (only while nothing

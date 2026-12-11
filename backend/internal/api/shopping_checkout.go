@@ -14,6 +14,9 @@ type checkoutRequest struct {
 		PaidCents   *int64 `json:"paid_cents"`
 		CategoryID  string `json:"category_id"`
 		Spontaneous *bool  `json:"spontaneous"`
+		// Only used when finishing (B7, B11); the preview checks them.
+		PriceFromNowOn bool `json:"price_from_now_on"`
+		AddToCatalog   bool `json:"add_to_catalog"`
 	} `json:"items"`
 	Receipts []struct {
 		LedgerID    string `json:"ledger_id"`
@@ -34,6 +37,7 @@ func (req checkoutRequest) input() shopping.CheckoutInput {
 	for _, it := range req.Items {
 		in.Items = append(in.Items, shopping.ItemCorrection{
 			ItemID: it.ItemID, PaidCents: it.PaidCents, CategoryID: it.CategoryID, Spontaneous: it.Spontaneous,
+			PriceFromNowOn: it.PriceFromNowOn, AddToCatalog: it.AddToCatalog,
 		})
 	}
 	for _, r := range req.Receipts {

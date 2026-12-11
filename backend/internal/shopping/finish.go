@@ -87,6 +87,9 @@ func (s *Store) FinishTrip(ctx context.Context, userID string, in FinishInput, n
 		if out.Advances, err = bookAdvances(ctx, tx, userID, checkout, advanced, in.BookedOn, now); err != nil {
 			return err
 		}
+		if err := updateCatalog(ctx, tx, Actor{UserID: userID}, items, now); err != nil {
+			return err
+		}
 		if err := keepBoughtItems(ctx, tx, tripID, items); err != nil {
 			return err
 		}
@@ -100,7 +103,7 @@ func (s *Store) FinishTrip(ctx context.Context, userID string, in FinishInput, n
 func advancedLedgers(items []CheckoutItem, payments []HouseholdPayment) (map[string]bool, error) {
 	households := map[string]bool{}
 	for _, it := range items {
-		if it.inHousehold {
+		if it.scope.HouseholdID != "" {
 			households[it.LedgerID] = true
 		}
 	}
@@ -184,6 +187,54 @@ func bookAdvances(ctx context.Context, tx *sql.Tx, userID string, c Checkout, ad
 		out[i].TransactionID = inID
 	}
 	return out, nil
+}
+
+// updateCatalog applies what the shopper chose for the catalog: a price from
+// now on (B7, from paid_cents only, never from the spread difference), the
+// category chosen for an article without one (B9), and free text turned into
+// an article of the list's scope without a product (B11). A free text whose
+// name the scope already has keeps that article. New articles are written
+// into items, so the trip keeps them.
+func updateCatalog(ctx context.Context, tx *sql.Tx, a Actor, items []CheckoutItem, now time.Time) error {
+	for i, it := range items {
+		if it.priceFromNowOn {
+			line := it.plan.Lines[0]
+			price := (it.PaidCents + int64(line.Count)/2) / int64(line.Count)
+			if err := setPrice(ctx, tx, a, line.ProductID, &price, now); err != nil {
+				return err
+			}
+		}
+		if it.articleID != "" && it.articleLacksCategory {
+			if _, err := tx.ExecContext(ctx,
+				`UPDATE article SET category_id = ? WHERE id = ?`, it.CategoryID, it.articleID); err != nil {
+				return err
+			}
+		}
+		if it.addToCatalog {
+			id, err := addFreeText(ctx, tx, a, it, now)
+			if err != nil {
+				return err
+			}
+			items[i].articleID = id
+		}
+	}
+	return nil
+}
+
+// addFreeText makes an article of a bought free-text item and returns its ID,
+// or the ID of the scope's article of that name.
+func addFreeText(ctx context.Context, tx *sql.Tx, a Actor, it CheckoutItem, now time.Time) (string, error) {
+	name, err := cleanName(it.name, ErrInvalidArticleName)
+	if err != nil {
+		return "", err
+	}
+	in := NewArticle{Name: name, Dimension: "count", Aisle: it.aisle, CategoryID: it.CategoryID}
+	id, _, err := insertArticle(ctx, tx, it.scope, a, name, in, NewProduct{}, now)
+	var used *ArticleNameUsedError
+	if errors.As(err, &used) {
+		return used.ArticleID, nil
+	}
+	return id, err
 }
 
 // keepBoughtItems moves the bought items off their lists into the trip (B11).

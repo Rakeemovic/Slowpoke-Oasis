@@ -24,6 +24,8 @@ var (
 	ErrLedgerDifferences  = errors.New("the differences per ledger must add up to the receipt's difference")
 	ErrDifferenceTarget   = errors.New("the difference can only go to a booking of the receipt's ledger")
 	ErrBookingNotPositive = errors.New("the receipt difference would leave a booking at zero or below")
+	ErrPriceNotOneProduct = errors.New("a price from now on needs all packages of the item to be of one product")
+	ErrCatalogOnlyText    = errors.New("only free-text items can be added to the catalog")
 )
 
 // Receipt modes (rule B5).
@@ -57,6 +59,10 @@ type ItemCorrection struct {
 	PaidCents   *int64
 	CategoryID  string
 	Spontaneous *bool
+	// PriceFromNowOn makes paid_cents ÷ packages the product's price (B7).
+	PriceFromNowOn bool
+	// AddToCatalog turns a free-text item into an article (B11).
+	AddToCatalog bool
 }
 
 // ReceiptInput is a receipt's total. With "split", CategoryID and
@@ -96,11 +102,15 @@ type CheckoutItem struct {
 	PaidCents     int64
 
 	// What finishing the trip keeps of the item (B11).
-	name        string
-	articleID   string
-	aisle       string
-	inHousehold bool
-	plan        Plan
+	name      string
+	articleID string
+	aisle     string
+	scope     Scope // of the item's list
+	plan      Plan
+	// Side effects of finishing (B7, B9, B11).
+	priceFromNowOn       bool
+	addToCatalog         bool
+	articleLacksCategory bool
 }
 
 // Receipt is one receipt; LedgerID is empty for a single receipt. Without a
@@ -154,7 +164,7 @@ func checkoutItems(ctx context.Context, tx *sql.Tx, userID string, corrections [
 		SELECT i.id, i.list_id, coalesce(i.article_id, ''), coalesce(i.amount_needed, 0), coalesce(i.packages, 0),
 		       coalesce(i.product_id, ''), coalesce(l.shop_id, ''), coalesce(c.id, ''), i.added_during_trip,
 		       coalesce(led.id, ''), coalesce(i.free_text, a.name), coalesce(i.aisle, a.aisle, ''),
-		       l.household_id IS NOT NULL
+		       coalesce(l.household_id, ''), coalesce(l.user_id, '')
 		FROM shopping_trip_list tl
 		JOIN shopping_list l ON l.id = tl.list_id
 		JOIN shopping_item i ON i.list_id = l.id
@@ -177,7 +187,8 @@ func checkoutItems(ctx context.Context, tx *sql.Tx, userID string, corrections [
 	for rows.Next() {
 		var it loaded
 		if err := rows.Scan(&it.ItemID, &it.ListID, &it.articleID, &it.need, &it.packages, &it.productID, &it.shopID,
-			&it.CategoryID, &it.Spontaneous, &it.LedgerID, &it.name, &it.aisle, &it.inHousehold); err != nil {
+			&it.CategoryID, &it.Spontaneous, &it.LedgerID, &it.name, &it.aisle, &it.scope.HouseholdID,
+			&it.scope.UserID); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -204,6 +215,7 @@ func checkoutItems(ctx context.Context, tx *sql.Tx, userID string, corrections [
 			it.plan = planItem(it.need, it.packages, it.productID, products[it.ListID][it.articleID], it.shopID)
 			it.EstimateCents = it.plan.CostCents
 			it.CheckoutItem.articleID = it.articleID
+			it.articleLacksCategory = it.CategoryID == ""
 		}
 		if it.EstimateCents != nil {
 			it.PaidCents = *it.EstimateCents
@@ -232,6 +244,13 @@ func checkoutItems(ctx context.Context, tx *sql.Tx, userID string, corrections [
 		if c.Spontaneous != nil {
 			items[i].Spontaneous = *c.Spontaneous
 		}
+		if c.PriceFromNowOn && len(items[i].plan.Lines) != 1 {
+			return nil, ErrPriceNotOneProduct
+		}
+		if c.AddToCatalog && items[i].articleID != "" {
+			return nil, ErrCatalogOnlyText
+		}
+		items[i].priceFromNowOn, items[i].addToCatalog = c.PriceFromNowOn, c.AddToCatalog
 	}
 	for _, it := range items {
 		if it.PaidCents < 1 {

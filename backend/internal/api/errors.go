@@ -117,6 +117,8 @@ var statusByError = []struct {
 		shopping.ErrLedgerDifferences,
 		shopping.ErrDifferenceTarget,
 		shopping.ErrInvalidHouseholdPayment,
+		shopping.ErrPriceNotOneProduct,
+		shopping.ErrCatalogOnlyText,
 		tasks.ErrInvalidSubtaskPoints,
 		tasks.ErrInvalidStep,
 		tasks.ErrInvalidSubtaskOrder,

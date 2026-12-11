@@ -227,3 +227,49 @@ func TestFinishShoppingTrip(t *testing.T) {
 		t.Errorf("finish again: status %d, want 404", code)
 	}
 }
+
+// B7, B9, B11: finishing may set a price from now on, stores a category
+// chosen for an article without one and turns free text into an article.
+func TestFinishShoppingTripUpdatesCatalog(t *testing.T) {
+	sc := newCheckoutScene(t)
+	catalog := "/households/" + sc.householdID + "/articles"
+	tea := createArticle(t, sc.h, catalog, sc.bobToken, map[string]any{"name": "Tea", "dimension": "count"})
+	teaItem := addShoppingItem(t, sc.h, sc.shared, sc.bobToken, map[string]any{"article_id": tea})
+	rec := doToken(t, sc.h, http.MethodPatch, sc.shared+"/"+teaItem, sc.bobToken, map[string]any{"state": "in_cart"})
+	expectStatus(t, "tea into the cart", rec.Code, http.StatusNoContent)
+
+	groceries, household := sc.flatCats["Groceries"].ID, sc.flatCats["Household"].ID
+	items := []map[string]any{
+		{"item_id": sc.rice, "paid_cents": 261, "price_from_now_on": true},
+		{"item_id": sc.candles, "paid_cents": 300, "category_id": household, "add_to_catalog": true},
+		{"item_id": sc.pen, "paid_cents": 150, "category_id": sc.myCats["Leisure"].ID},
+		{"item_id": teaItem, "paid_cents": 199, "category_id": groceries},
+	}
+	body := map[string]any{"receipt_mode": "single", "items": items}
+	items[1]["price_from_now_on"] = true
+	sc.expectPreview(t, "price for free text", body, http.StatusBadRequest)
+	items[1]["price_from_now_on"] = false
+	items[0]["add_to_catalog"] = true
+	sc.expectPreview(t, "article into the catalog", body, http.StatusBadRequest)
+	items[0]["add_to_catalog"] = false
+
+	rec = doToken(t, sc.h, http.MethodPost, "/me/shopping-trip/finish?date=2026-12-11", sc.bobToken, body)
+	expectStatus(t, "finish", rec.Code, http.StatusOK)
+
+	byName := map[string]articleResponse{}
+	for _, a := range articles(t, sc.h, catalog, sc.bobToken) {
+		byName[a.Name] = a
+	}
+	// 2,61 € for two packages: 1,31 € each from now on (rounded).
+	if p := byName["Rice"].Products[0].PriceCents; p == nil || *p != 131 {
+		t.Errorf("rice price: %v, want 131", p)
+	}
+	if c := byName["Tea"].CategoryID; c == nil || *c != groceries {
+		t.Errorf("tea category: %v, want the chosen one", c)
+	}
+	candles, ok := byName["Candles"]
+	if !ok || candles.Dimension != "count" || len(candles.Products) != 0 || candles.CategoryID == nil ||
+		*candles.CategoryID != household || candles.Aisle == nil || *candles.Aisle != "household" {
+		t.Errorf("candles in the catalog: %+v", candles)
+	}
+}
