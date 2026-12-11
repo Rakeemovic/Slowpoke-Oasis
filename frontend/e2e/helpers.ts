@@ -359,3 +359,18 @@ export async function addShoppingItem(page: Page, text: string, amount?: string)
   await sheet.getByRole("button", { name: "Save", exact: true }).click();
   await expect(sheet).toBeHidden();
 }
+
+/** Opens the Catalog pill of the Shopping module. */
+export async function openCatalog(page: Page): Promise<void> {
+  await openShopping(page);
+  await page.getByRole("tab", { name: "Catalog", exact: true }).click();
+}
+
+/** Fills the package fields of a product form: size with unit, and the price if given. */
+export async function fillPackage(page: Page, size: string, unit: string, price?: string): Promise<void> {
+  await page.getByLabel("Package size", { exact: true }).fill(size);
+  await page.getByRole("button", { name: unit, exact: true }).click();
+  if (price) {
+    await page.getByLabel("Price (optional)").fill(price);
+  }
+}

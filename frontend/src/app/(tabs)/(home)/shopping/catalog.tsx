@@ -6,6 +6,7 @@ import { shopping } from "@/api/endpoints";
 import type { Article } from "@/api/types";
 import { EmptyState } from "@/components/empty-state";
 import { ErrorMessage } from "@/components/error-message";
+import { FloatingAction } from "@/components/floating-action";
 import { KindButton, Segmented } from "@/components/kind-button";
 import { ListRow, ListSection } from "@/components/list";
 import { Screen } from "@/components/screen";
@@ -15,8 +16,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Text } from "@/components/ui/text";
 import { useLoader } from "@/hooks/use-loader";
 import { moduleHue } from "@/lib/hues";
-import { formatCents } from "@/lib/money";
-import { formatPackage, loadShoppingScopes, type ShoppingScope } from "@/lib/shopping";
+import { loadShoppingScopes, productText, type ShoppingScope } from "@/lib/shopping";
 
 const HUE = moduleHue("shopping");
 
@@ -38,8 +38,9 @@ export default function CatalogScreen() {
     );
   }
   const scope = scopes.data.find((s) => scopeKey(s) === picked) ?? scopes.data[0];
+  const params = scope.householdId ? { householdId: scope.householdId } : {};
   return (
-    <Screen>
+    <Screen floating={<FloatingAction label="New product" href={{ pathname: "/shopping/products/new", params }} />}>
       {scopes.data.length > 1 && (
         <Segmented hue={HUE}>
           {scopes.data.map((s) => (
@@ -75,7 +76,7 @@ function Catalog({ householdId }: { householdId?: string }) {
         icon={Package}
         hue={HUE}
         title="No products yet"
-        text="Products you add here can go on the lists with their package size and price."
+        text="Add a product with “New product”. With its package size and price, the lists can estimate what shopping costs."
       />
     );
   }
@@ -90,7 +91,7 @@ function Catalog({ householdId }: { householdId?: string }) {
     <>
       <Input value={query} onChangeText={setQuery} placeholder="Search the catalog" aria-label="Search the catalog" />
       {active.length > 0 ? (
-        <ListSection>{active.map((a) => <ArticleRow key={a.id} article={a} />)}</ListSection>
+        <ListSection>{active.map((a) => <ArticleRow key={a.id} article={a} householdId={householdId} />)}</ListSection>
       ) : (
         <Text variant="muted" className="px-1">
           No product matches “{query.trim()}”.
@@ -102,7 +103,7 @@ function Catalog({ householdId }: { householdId?: string }) {
             <Text>{showArchived ? "Hide archived" : `Show archived (${archived.length})`}</Text>
           </Button>
           {showArchived && (
-            <ListSection title="Archived">{archived.map((a) => <ArticleRow key={a.id} article={a} />)}</ListSection>
+            <ListSection title="Archived">{archived.map((a) => <ArticleRow key={a.id} article={a} householdId={householdId} />)}</ListSection>
           )}
         </View>
       )}
@@ -110,23 +111,21 @@ function Catalog({ householdId }: { householdId?: string }) {
   );
 }
 
-function ArticleRow({ article }: { article: Article }) {
+function ArticleRow({ article, householdId }: { article: Article; householdId?: string }) {
   return (
     <ListRow
       icon={article.archived ? Archive : Package}
       hue={HUE}
       title={article.name}
       subtitle={defaultProductText(article)}
+      chevron
+      href={{ pathname: "/shopping/articles/[articleId]", params: { articleId: article.id, ...(householdId && { householdId }) } }}
     />
   );
 }
 
-/** "500 g · 1,29 €" of the default product, or nothing without one. */
+/** Size and price of the default package, or nothing without one. */
 function defaultProductText(article: Article): string | undefined {
   const product = article.products.find((p) => p.is_default && !p.archived);
-  if (!product) {
-    return undefined;
-  }
-  const size = formatPackage(product.package_amount, article.dimension);
-  return product.price_cents === null ? size : `${size} · ${formatCents(product.price_cents)}`;
+  return product && productText(product, article.dimension);
 }

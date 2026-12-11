@@ -1,7 +1,8 @@
 import { ApiError } from "@/api/client";
 import { households, shopping } from "@/api/endpoints";
-import type { Aisle, Dimension, ShoppingItem, ShoppingList, ShoppingTrip } from "@/api/types";
+import type { Aisle, Dimension, Product, Shop, ShoppingItem, ShoppingList, ShoppingTrip } from "@/api/types";
 import { readDeviceValue, storeDeviceValue } from "@/lib/device-storage";
+import { formatCents } from "@/lib/money";
 
 /** Where shopping lists live: a household, or the user alone (rule S1). */
 export interface ShoppingScope {
@@ -145,4 +146,18 @@ export function formatPackage(amount: number, dimension: Dimension): string {
   }
   const [small, big] = dimension === "mass" ? ["g", "kg"] : ["ml", "l"];
   return amount >= 1000 ? `${(amount / 1000).toLocaleString()} ${big}` : `${amount} ${small}`;
+}
+
+/** "500 g · 1,29 € · Aldi · Default": size, price, shop and, if asked, the default mark. */
+export function productText(product: Product, dimension: Dimension, shops: Shop[] = [], markDefault = false): string {
+  const shop = product.shop_id && shops.find((s) => s.id === product.shop_id)?.name;
+  return [
+    formatPackage(product.package_amount, dimension),
+    product.price_cents !== null && formatCents(product.price_cents),
+    shop,
+    markDefault && product.is_default && "Default",
+    product.archived && "Archived",
+  ]
+    .filter(Boolean)
+    .join(" · ");
 }
