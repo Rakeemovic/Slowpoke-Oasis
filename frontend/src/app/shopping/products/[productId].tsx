@@ -75,8 +75,11 @@ function ProductForm({
     setBusy(true);
     setProblem(undefined);
     try {
+      // The shop only when changed: the API refuses a kept archived one (C11).
+      const { shop_id, ...rest } = read.product;
       await shopping.updateProduct(householdId, article.id, product.id, {
-        ...read.product,
+        ...rest,
+        ...(shop_id !== (product.shop_id ?? "") && { shop_id }),
         ...(makeDefault && { is_default: true }),
       });
       toast.success("Package saved");

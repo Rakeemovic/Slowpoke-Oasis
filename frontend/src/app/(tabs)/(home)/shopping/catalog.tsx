@@ -1,4 +1,4 @@
-import { Archive, Package } from "lucide-react-native";
+import { Archive, Package, Store } from "lucide-react-native";
 import { useCallback, useState } from "react";
 import { View } from "react-native";
 
@@ -49,6 +49,9 @@ export default function CatalogScreen() {
         </Segmented>
       )}
       <Catalog key={scopeKey(scope)} householdId={scope.householdId} />
+      <ListSection>
+        <ListRow icon={Store} hue={HUE} title="Shops" chevron href={{ pathname: "/shopping/shops", params }} />
+      </ListSection>
     </Screen>
   );
 }

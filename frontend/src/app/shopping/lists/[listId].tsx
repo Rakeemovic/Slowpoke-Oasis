@@ -4,11 +4,13 @@ import { ActivityIndicator, View } from "react-native";
 import { toast } from "sonner-native";
 
 import { shopping } from "@/api/endpoints";
-import type { ShoppingList, ShoppingListChange } from "@/api/types";
+import type { Shop, ShoppingList, ShoppingListChange } from "@/api/types";
+import { ChoicePicker } from "@/components/choice-picker";
 import { ErrorMessage } from "@/components/error-message";
 import { FormField } from "@/components/form-field";
 import { Screen } from "@/components/screen";
 import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
 import { Text } from "@/components/ui/text";
 import { useLoader } from "@/hooks/use-loader";
 import { errorMessage } from "@/lib/errors";
@@ -17,17 +19,18 @@ import { errorMessage } from "@/lib/errors";
 export default function ListScreen() {
   const { listId, householdId } = useLocalSearchParams<{ listId: string; householdId?: string }>();
   const { data, error, loading, reload } = useLoader(
-    useCallback(
-      () => shopping.lists(householdId).then((all) => all.find((l) => l.id === listId) ?? null),
-      [householdId, listId],
-    ),
+    useCallback(async () => {
+      const [lists, shops] = await Promise.all([shopping.lists(householdId), shopping.shops(householdId)]);
+      const list = lists.find((l) => l.id === listId);
+      return list ? { list, shops } : null;
+    }, [householdId, listId]),
   );
 
   return (
     <Screen>
       <Stack.Screen options={{ title: "List" }} />
       {data ? (
-        <ListForm list={data} householdId={householdId} />
+        <ListForm list={data.list} shops={data.shops} householdId={householdId} />
       ) : (
         <>
           {loading && <ActivityIndicator />}
@@ -39,10 +42,19 @@ export default function ListScreen() {
   );
 }
 
-function ListForm({ list, householdId }: { list: ShoppingList; householdId?: string }) {
+function ListForm({ list, shops, householdId }: { list: ShoppingList; shops: Shop[]; householdId?: string }) {
   const [name, setName] = useState(list.name);
+  const [shopId, setShopId] = useState(list.shop_id ?? "");
+  // Archived shops are not offered, except the one the list keeps (C11).
+  const offered = shops.filter((s) => !s.archived || s.id === shopId);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
+
+  // The shop only when changed: the API refuses a kept archived one (C11).
+  const listChange = (): ShoppingListChange => ({
+    name: name.trim(),
+    ...(shopId !== (list.shop_id ?? "") && { shop_id: shopId }),
+  });
 
   async function change(patch: ShoppingListChange, message: string) {
     setBusy(true);
@@ -60,8 +72,18 @@ function ListForm({ list, householdId }: { list: ShoppingList; householdId?: str
   return (
     <View className="gap-4">
       <FormField label="Name" value={name} onChangeText={setName} maxLength={50} />
+      <View className="gap-2">
+        <Label>Shop</Label>
+        {/* Tapping the chosen shop again removes it. */}
+        <ChoicePicker
+          choices={offered.map((s) => ({ id: s.id, label: s.name }))}
+          selected={shopId}
+          onSelect={(id) => setShopId(id === shopId ? "" : id)}
+          emptyText="No shops yet. Add them under Catalog → Shops."
+        />
+      </View>
       <ErrorMessage message={error} />
-      <Button onPress={() => void change({ name: name.trim() }, "List saved")} disabled={busy || !name.trim()}>
+      <Button onPress={() => void change(listChange(), "List saved")} disabled={busy || !name.trim()}>
         <Text>Save</Text>
       </Button>
       {list.is_default ? (

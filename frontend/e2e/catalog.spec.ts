@@ -33,3 +33,39 @@ test("creates a product, adds a package to the same name and shows the price tre
   await expect(page.getByText("Price trend")).toBeVisible();
   await expect(page.getByRole("img", { name: "Up from 2,49 €" })).toBeVisible();
 });
+
+test("manages shops and assigns them to packages and lists", async ({ page }) => {
+  await register(page, uniqueUsername("shops"));
+  await openCatalog(page);
+
+  await page.getByRole("link", { name: "Shops" }).click();
+  await page.getByLabel("New shop").fill("Corner shop");
+  await page.getByRole("button", { name: "Add shop" }).click();
+  await expect(page.getByRole("link", { name: "Corner shop" })).toBeVisible();
+  await page.goBack();
+
+  await page.getByRole("link", { name: "New product" }).click();
+  await page.getByLabel("Name", { exact: true }).fill("Milk");
+  await fillPackage(page, "1", "l", "1.19");
+  await page.getByRole("button", { name: "Corner shop", exact: true }).click();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByRole("link", { name: /^Milk/ }).filter({ visible: true })).toBeVisible();
+
+  // The list's edit screen offers the shop too.
+  await page.goto("/shopping/lists");
+  await page.getByRole("link", { name: "Shopping, Personal" }).click();
+  await page.getByRole("button", { name: "Corner shop", exact: true }).click();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("link", { name: "Shopping, Personal" }).click();
+  await expect(page.getByRole("button", { name: "Corner shop", exact: true })).toHaveAttribute("aria-selected", "true");
+
+  // Renamed, then removed: a product names it, so it is archived (rule C11).
+  await page.goto("/shopping/shops");
+  await page.getByRole("link", { name: "Corner shop" }).click();
+  await page.getByLabel("Name", { exact: true }).fill("Kiosk");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("link", { name: "Kiosk" }).click();
+  await page.getByRole("button", { name: "Remove shop" }).click();
+  await page.getByRole("button", { name: "Remove shop" }).click();
+  await expect(page.getByRole("link", { name: /^Kiosk.*Archived/ })).toBeVisible();
+});
