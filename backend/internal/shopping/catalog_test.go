@@ -95,3 +95,26 @@ func TestCatalogArchivesWhatIsInUse(t *testing.T) {
 		t.Errorf("product on an archived article: %v", err)
 	}
 }
+
+// C9: history rows cannot be changed and go only with their product.
+func TestPriceHistoryIsFixed(t *testing.T) {
+	db, s := setup(t)
+	ctx := context.Background()
+	sc := Scope{UserID: "u1"}
+	price := int64(250)
+	articleID, productID, err := s.CreateArticle(ctx, sc, alice,
+		NewArticle{Name: "Tea", Dimension: "count", Product: &NewProduct{PackageAmount: 20, PriceCents: &price}}, testNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`UPDATE product_price SET price_cents = 1`); !store.IsConstraintViolation(err) {
+		t.Errorf("changing a history row: err %v, want constraint violation", err)
+	}
+	if _, err := s.RemoveProduct(ctx, sc, alice, articleID, productID, testNow); err != nil {
+		t.Fatal(err)
+	}
+	var left int
+	if err := db.QueryRow(`SELECT count(*) FROM product_price`).Scan(&left); err != nil || left != 0 {
+		t.Errorf("history rows after deleting the product: %d, err %v", left, err)
+	}
+}
