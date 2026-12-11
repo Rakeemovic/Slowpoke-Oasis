@@ -106,6 +106,16 @@ var statusByError = []struct {
 		shopping.ErrNoPieceGrams,
 		shopping.ErrInvalidShopName,
 		shopping.ErrOnlyRestore,
+		shopping.ErrNotInCheckout,
+		shopping.ErrInvalidPaid,
+		shopping.ErrItemNeedsPrice,
+		shopping.ErrItemNeedsCategory,
+		shopping.ErrInvalidReceiptMode,
+		shopping.ErrInvalidReceipt,
+		shopping.ErrInvalidTotal,
+		shopping.ErrCheckoutTooLarge,
+		shopping.ErrLedgerDifferences,
+		shopping.ErrDifferenceTarget,
 		tasks.ErrInvalidSubtaskPoints,
 		tasks.ErrInvalidStep,
 		tasks.ErrInvalidSubtaskOrder,
@@ -215,6 +225,11 @@ var statusByError = []struct {
 		shopping.ErrCategoryArchived,
 		shopping.ErrShopNameUsed,
 		shopping.ErrShopLimit,
+		shopping.ErrCartEmpty,
+	}},
+	// The request is well-formed, but its numbers do not work out.
+	{http.StatusUnprocessableEntity, []error{
+		shopping.ErrBookingNotPositive,
 	}},
 	{http.StatusTooManyRequests, []error{
 		auth.ErrTooManyAttempts,

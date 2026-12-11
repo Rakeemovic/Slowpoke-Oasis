@@ -1,0 +1,123 @@
+package api
+
+import (
+	"net/http"
+
+	"github.com/Rakeemovic/slowpoke-oasis/backend/internal/shopping"
+)
+
+// checkoutRequest is what the shopper corrects before booking (B4-B6).
+type checkoutRequest struct {
+	ReceiptMode string `json:"receipt_mode"`
+	Items       []struct {
+		ItemID      string `json:"item_id"`
+		PaidCents   *int64 `json:"paid_cents"`
+		CategoryID  string `json:"category_id"`
+		Spontaneous *bool  `json:"spontaneous"`
+	} `json:"items"`
+	Receipts []struct {
+		LedgerID    string `json:"ledger_id"`
+		TotalCents  *int64 `json:"total_cents"`
+		CategoryID  string `json:"category_id"`
+		Spontaneous bool   `json:"spontaneous"`
+	} `json:"receipts"`
+	LedgerDifferences []ledgerAmountJSON `json:"ledger_differences"`
+}
+
+type ledgerAmountJSON struct {
+	LedgerID string `json:"ledger_id"`
+	Cents    int64  `json:"cents"`
+}
+
+func (req checkoutRequest) input() shopping.CheckoutInput {
+	in := shopping.CheckoutInput{ReceiptMode: req.ReceiptMode}
+	for _, it := range req.Items {
+		in.Items = append(in.Items, shopping.ItemCorrection{
+			ItemID: it.ItemID, PaidCents: it.PaidCents, CategoryID: it.CategoryID, Spontaneous: it.Spontaneous,
+		})
+	}
+	for _, r := range req.Receipts {
+		in.Receipts = append(in.Receipts, shopping.ReceiptInput{
+			LedgerID: r.LedgerID, TotalCents: r.TotalCents, CategoryID: r.CategoryID, Spontaneous: r.Spontaneous,
+		})
+	}
+	for _, d := range req.LedgerDifferences {
+		in.LedgerDifferences = append(in.LedgerDifferences, shopping.LedgerAmount{LedgerID: d.LedgerID, Cents: d.Cents})
+	}
+	return in
+}
+
+// checkoutResponse is what finishing the trip would book.
+type checkoutResponse struct {
+	ReceiptMode string                    `json:"receipt_mode"`
+	Items       []checkoutItemResponse    `json:"items"`
+	Receipts    []checkoutReceiptResponse `json:"receipts"`
+	Bookings    []checkoutBookingResponse `json:"bookings"`
+	TotalCents  int64                     `json:"total_cents"`
+}
+
+type checkoutItemResponse struct {
+	ItemID        string `json:"item_id"`
+	ListID        string `json:"list_id"`
+	LedgerID      string `json:"ledger_id"`
+	CategoryID    string `json:"category_id"`
+	Spontaneous   bool   `json:"spontaneous"`
+	EstimateCents *int64 `json:"estimate_cents"`
+	PaidCents     int64  `json:"paid_cents"`
+}
+
+type checkoutReceiptResponse struct {
+	LedgerID        *string            `json:"ledger_id"`
+	TotalCents      *int64             `json:"total_cents"`
+	ItemsCents      int64              `json:"items_cents"`
+	DifferenceCents int64              `json:"difference_cents"`
+	Ledgers         []ledgerAmountJSON `json:"ledgers,omitempty"`
+}
+
+type checkoutBookingResponse struct {
+	LedgerID        string `json:"ledger_id"`
+	CategoryID      string `json:"category_id"`
+	Spontaneous     bool   `json:"spontaneous"`
+	ItemsCents      int64  `json:"items_cents"`
+	DifferenceCents int64  `json:"difference_cents"`
+	AmountCents     int64  `json:"amount_cents"`
+}
+
+// POST /me/shopping-trip/preview
+func (s *Server) previewCheckout(w http.ResponseWriter, r *http.Request) {
+	userID, ok := s.requireUser(w, r)
+	if !ok {
+		return
+	}
+	var req checkoutRequest
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	c, err := s.shopping.PreviewCheckout(r.Context(), userID, req.input())
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	out := checkoutResponse{ReceiptMode: c.ReceiptMode, TotalCents: c.TotalCents}
+	for _, it := range c.Items {
+		out.Items = append(out.Items, checkoutItemResponse{
+			ItemID: it.ItemID, ListID: it.ListID, LedgerID: it.LedgerID, CategoryID: it.CategoryID,
+			Spontaneous: it.Spontaneous, EstimateCents: it.EstimateCents, PaidCents: it.PaidCents,
+		})
+	}
+	for _, rc := range c.Receipts {
+		resp := checkoutReceiptResponse{LedgerID: nullIfEmpty(rc.LedgerID), TotalCents: rc.TotalCents,
+			ItemsCents: rc.ItemsCents, DifferenceCents: rc.DifferenceCents}
+		for _, l := range rc.Ledgers {
+			resp.Ledgers = append(resp.Ledgers, ledgerAmountJSON{LedgerID: l.LedgerID, Cents: l.Cents})
+		}
+		out.Receipts = append(out.Receipts, resp)
+	}
+	for _, b := range c.Bookings {
+		out.Bookings = append(out.Bookings, checkoutBookingResponse{
+			LedgerID: b.LedgerID, CategoryID: b.CategoryID, Spontaneous: b.Spontaneous,
+			ItemsCents: b.ItemsCents, DifferenceCents: b.DifferenceCents, AmountCents: b.AmountCents(),
+		})
+	}
+	writeJSON(w, http.StatusOK, out)
+}
