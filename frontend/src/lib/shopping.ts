@@ -1,6 +1,6 @@
 import { ApiError } from "@/api/client";
 import { households, shopping } from "@/api/endpoints";
-import type { Aisle, ShoppingItem, ShoppingList, ShoppingTrip } from "@/api/types";
+import type { Aisle, Dimension, ShoppingItem, ShoppingList, ShoppingTrip } from "@/api/types";
 import { readDeviceValue, storeDeviceValue } from "@/lib/device-storage";
 
 /** Where shopping lists live: a household, or the user alone (rule S1). */
@@ -109,8 +109,13 @@ export function aisleGroups(items: TripItem[]): { aisle: Aisle; label: string; i
   })).filter((g) => g.items.length > 0);
 }
 
-export function byText(a: { free_text: string }, b: { free_text: string }): number {
-  return a.free_text.localeCompare(b.free_text);
+export function byText(a: ShoppingItem, b: ShoppingItem): number {
+  return itemName(a).localeCompare(itemName(b));
+}
+
+/** What an item is called: its free text or its article's name. */
+export function itemName(item: ShoppingItem): string {
+  return item.free_text ?? item.article_name ?? "";
 }
 
 /** The fixed aisles in walking order (rule C4) with their labels. */
@@ -131,4 +136,13 @@ export const AISLES: { value: Aisle; label: string }[] = [
 
 export function aisleLabel(aisle: Aisle): string {
   return AISLES.find((a) => a.value === aisle)?.label ?? aisle;
+}
+
+/** A package size in the article's base unit, e.g. "500 g", "1.5 l", "6 pcs". */
+export function formatPackage(amount: number, dimension: Dimension): string {
+  if (dimension === "count") {
+    return `${amount} pcs`;
+  }
+  const [small, big] = dimension === "mass" ? ["g", "kg"] : ["ml", "l"];
+  return amount >= 1000 ? `${(amount / 1000).toLocaleString()} ${big}` : `${amount} ${small}`;
 }

@@ -50,6 +50,8 @@ type Item struct {
 	ID        string
 	FreeText  string
 	ArticleID string
+	// ArticleName is the article's name, empty for free text.
+	ArticleName string
 	// AmountNeeded is the sum of the sources' amounts in the article's base
 	// unit, nil without any (rule S10).
 	AmountNeeded *int64
@@ -105,18 +107,19 @@ func (s *Store) Items(ctx context.Context, sc Scope, listID string) ([]Item, err
 			return err
 		}
 		rows, err := tx.QueryContext(ctx, `
-			SELECT id, coalesce(free_text, ''), coalesce(article_id, ''), amount_needed, coalesce(packages, 0),
-			       coalesce(product_id, ''), coalesce(quantity_note, ''), coalesce(aisle, ''),
-			       state, coalesce(in_cart_by, ''), added_by, added_during_trip
-			FROM shopping_item WHERE list_id = ?
-			ORDER BY created_at, rowid`, listID)
+			SELECT i.id, coalesce(i.free_text, ''), coalesce(i.article_id, ''), coalesce(a.name, ''), i.amount_needed,
+			       coalesce(i.packages, 0), coalesce(i.product_id, ''), coalesce(i.quantity_note, ''), coalesce(i.aisle, ''),
+			       i.state, coalesce(i.in_cart_by, ''), i.added_by, i.added_during_trip
+			FROM shopping_item i LEFT JOIN article a ON a.id = i.article_id
+			WHERE i.list_id = ?
+			ORDER BY i.created_at, i.rowid`, listID)
 		if err != nil {
 			return err
 		}
 		index := map[string]int{}
 		for rows.Next() {
 			var it Item
-			if err := rows.Scan(&it.ID, &it.FreeText, &it.ArticleID, &it.AmountNeeded, &it.Packages,
+			if err := rows.Scan(&it.ID, &it.FreeText, &it.ArticleID, &it.ArticleName, &it.AmountNeeded, &it.Packages,
 				&it.ProductID, &it.QuantityNote, &it.Aisle,
 				&it.State, &it.InCartBy, &it.AddedBy, &it.AddedDuringTrip); err != nil {
 				rows.Close()

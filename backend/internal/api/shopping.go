@@ -109,6 +109,7 @@ type shoppingItemResponse struct {
 	FreeText *string `json:"free_text"`
 	// Article items (S8-S10): the amount needed is the sum of the sources'.
 	ArticleID    *string          `json:"article_id"`
+	ArticleName  *string          `json:"article_name"`
 	AmountNeeded *int64           `json:"amount_needed"`
 	Packages     *int             `json:"packages"`
 	ProductID    *string          `json:"product_id"`
@@ -144,7 +145,7 @@ func (s *Server) listShoppingItems(w http.ResponseWriter, r *http.Request) {
 	out := make([]shoppingItemResponse, len(items))
 	for i, it := range items {
 		out[i] = shoppingItemResponse{
-			ID: it.ID, FreeText: nullIfEmpty(it.FreeText), ArticleID: nullIfEmpty(it.ArticleID),
+			ID: it.ID, FreeText: nullIfEmpty(it.FreeText), ArticleID: nullIfEmpty(it.ArticleID), ArticleName: nullIfEmpty(it.ArticleName),
 			AmountNeeded: it.AmountNeeded, Packages: nullIfZeroInt(it.Packages), ProductID: nullIfEmpty(it.ProductID),
 			Sources: make([]sourceResponse, len(it.Sources)), QuantityNote: nullIfEmpty(it.QuantityNote),
 			Aisle: nullIfEmpty(it.Aisle), State: it.State, InCartBy: nullIfEmpty(it.InCartBy), AddedBy: it.AddedBy,

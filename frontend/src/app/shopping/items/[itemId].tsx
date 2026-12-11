@@ -46,7 +46,7 @@ export default function ShoppingItemScreen() {
 }
 
 function ItemForm({ item, householdId, listId }: { item: ShoppingItem; householdId?: string; listId: string }) {
-  const [text, setText] = useState(item.free_text);
+  const [text, setText] = useState(item.free_text ?? "");
   const [note, setNote] = useState(item.quantity_note ?? "");
   const [aisle, setAisle] = useState<Aisle | "">(item.aisle ?? "");
   const [busy, setBusy] = useState(false);

@@ -185,7 +185,7 @@ func TestShoppingArticleItemsMoveAndCopy(t *testing.T) {
 	rec = doToken(t, h, http.MethodPost, base, token, map[string]any{"article_id": rice, "free_text": "Rice"})
 	expectStatus(t, "article with text", rec.Code, http.StatusBadRequest)
 	items := shoppingItems(t, h, base, token)
-	if len(items) != 1 || items[0].FreeText != nil || *items[0].AmountNeeded != 500 || len(items[0].Sources) != 1 {
+	if len(items) != 1 || items[0].FreeText != nil || *items[0].ArticleName != "Rice" || *items[0].AmountNeeded != 500 || len(items[0].Sources) != 1 {
 		t.Fatalf("items: %+v, want rice with 500 g", items)
 	}
 
