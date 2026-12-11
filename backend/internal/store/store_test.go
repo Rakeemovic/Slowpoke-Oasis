@@ -3,9 +3,11 @@ package store
 import (
 	"database/sql"
 	"errors"
+	"fmt"
 	"io/fs"
 	"path/filepath"
 	"sort"
+	"strings"
 	"testing"
 
 	"github.com/Rakeemovic/slowpoke-oasis/backend/migrations"
@@ -139,7 +141,8 @@ func TestDefaultCategoryMigrationFillsOnlyEmptyLedgers(t *testing.T) {
 	}
 	defer db.Close()
 
-	counts := map[string]int{"empty": 14, "own": 1}
+	// Migration 0038 adds three more categories to every ledger afterwards.
+	counts := map[string]int{"empty": 14 + 3, "own": 1 + 3}
 	for ledgerID, want := range counts {
 		var got int
 		if err := db.QueryRow(`SELECT count(*) FROM category WHERE ledger_id = ?`, ledgerID).Scan(&got); err != nil {
@@ -155,6 +158,48 @@ func TestDefaultCategoryMigrationFillsOnlyEmptyLedgers(t *testing.T) {
 	}
 	if badIDs != 0 {
 		t.Errorf("%d category IDs are not 32 lower-case hex characters", badIDs)
+	}
+}
+
+// K10: migration 0038 adds Drugstore, Pets and Snacks with their purpose to
+// existing ledgers, but not where the name is taken, archived ones included.
+func TestNewDefaultCategoriesMigrationSkipsTakenNames(t *testing.T) {
+	old, path := openSchemaBefore(t, "0038_article_category.sql")
+	seed := []string{
+		`INSERT INTO user (id, name, created_at) VALUES ('u1', 'Alice', '2026-01-01T00:00:00Z')`,
+		`INSERT INTO ledger (id, name, user_id, created_at) VALUES ('l1', 'Personal', 'u1', '2026-01-01T00:00:00Z')`,
+		`INSERT INTO category (id, ledger_id, name, archived) VALUES ('c1', 'l1', 'pets', 1)`,
+	}
+	for _, q := range seed {
+		if _, err := old.Exec(q); err != nil {
+			t.Fatalf("seed %q: %v", q, err)
+		}
+	}
+	old.Close()
+
+	db, err := Open(path)
+	if err != nil {
+		t.Fatalf("upgrade: %v", err)
+	}
+	defer db.Close()
+
+	rows, err := db.Query(`SELECT name, is_income, coalesce(purpose, '') FROM category
+		WHERE ledger_id = 'l1' AND id <> 'c1' ORDER BY name`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var got []string
+	for rows.Next() {
+		var name, purpose string
+		var income bool
+		if err := rows.Scan(&name, &income, &purpose); err != nil {
+			t.Fatal(err)
+		}
+		got = append(got, fmt.Sprintf("%s/%t/%s", name, income, purpose))
+	}
+	if want := "Drugstore/false/need Snacks/false/want"; strings.Join(got, " ") != want {
+		t.Errorf("added %v, want %s", got, want)
 	}
 }
 

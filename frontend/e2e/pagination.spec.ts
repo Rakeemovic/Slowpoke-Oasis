@@ -15,7 +15,7 @@ async function seedExpenses(page: Page, count: number): Promise<{ ledger: string
   const category = await (
     await page.request.post(`${API}/ledgers/${ledger}/categories`, {
       headers: HEADERS,
-      data: { name: "Snacks", is_income: false },
+      data: { name: "Sweets", is_income: false },
     })
   ).json();
   const ids: string[] = [];

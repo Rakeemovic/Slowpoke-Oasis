@@ -32,6 +32,7 @@ type articleResponse struct {
 	Dimension  string            `json:"dimension"`
 	PieceGrams *int              `json:"piece_grams"`
 	Aisle      *string           `json:"aisle"`
+	CategoryID *string           `json:"category_id"`
 	Archived   bool              `json:"archived"`
 	CreatedBy  string            `json:"created_by"`
 	Products   []productResponse `json:"products"`
@@ -88,7 +89,7 @@ func (s *Server) listArticles(w http.ResponseWriter, r *http.Request) {
 	for i, a := range articles {
 		out[i] = articleResponse{
 			ID: a.ID, Name: a.Name, Dimension: a.Dimension, PieceGrams: nullIfZeroInt(a.PieceGrams),
-			Aisle: nullIfEmpty(a.Aisle), Archived: a.Archived, CreatedBy: a.CreatedBy,
+			Aisle: nullIfEmpty(a.Aisle), CategoryID: nullIfEmpty(a.CategoryID), Archived: a.Archived, CreatedBy: a.CreatedBy,
 			Products: make([]productResponse, len(a.Products)),
 		}
 		for j, p := range a.Products {
@@ -112,12 +113,15 @@ func (s *Server) createArticle(w http.ResponseWriter, r *http.Request) {
 		Dimension  string          `json:"dimension"`
 		PieceGrams int             `json:"piece_grams"`
 		Aisle      string          `json:"aisle"`
+		CategoryID string          `json:"category_id"`
 		Product    *productRequest `json:"product"`
 	}
 	if !decodeJSON(w, r, &req) {
 		return
 	}
-	in := shopping.NewArticle{Name: req.Name, Dimension: req.Dimension, PieceGrams: req.PieceGrams, Aisle: req.Aisle}
+	in := shopping.NewArticle{
+		Name: req.Name, Dimension: req.Dimension, PieceGrams: req.PieceGrams, Aisle: req.Aisle, CategoryID: req.CategoryID,
+	}
 	if req.Product != nil {
 		product := req.Product.product()
 		in.Product = &product
@@ -145,12 +149,16 @@ func (s *Server) updateArticle(w http.ResponseWriter, r *http.Request) {
 		Dimension  *string `json:"dimension"`
 		PieceGrams *int    `json:"piece_grams"`
 		Aisle      *string `json:"aisle"`
+		CategoryID *string `json:"category_id"`
 		Archived   *bool   `json:"archived"`
 	}
 	if !decodeJSON(w, r, &req) {
 		return
 	}
-	patch := shopping.ArticlePatch{Name: req.Name, Dimension: req.Dimension, PieceGrams: req.PieceGrams, Aisle: req.Aisle, Archived: req.Archived}
+	patch := shopping.ArticlePatch{
+		Name: req.Name, Dimension: req.Dimension, PieceGrams: req.PieceGrams, Aisle: req.Aisle,
+		CategoryID: req.CategoryID, Archived: req.Archived,
+	}
 	if err := s.shopping.UpdateArticle(r.Context(), scope, actor, r.PathValue("article"), patch); err != nil {
 		failCatalog(w, err)
 		return

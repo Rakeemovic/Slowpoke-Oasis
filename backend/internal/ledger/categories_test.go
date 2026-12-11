@@ -158,6 +158,10 @@ func TestDeleteCategoryMovesTransactionsAndPlans(t *testing.T) {
 	ctx := context.Background()
 	now := time.Now()
 
+	// A shopping article follows its category, like a booking (rule C5).
+	mustExec(t, db, `INSERT INTO article (id, user_id, name, dimension, category_id, created_by, created_at)
+		VALUES ('a1', 'u1', 'Rice', 'mass', 'c-food', 'u1', '')`)
+
 	// The ledger from setup has no fallback yet; deleting creates "Other".
 	active, err := s.CreateTransaction(ctx, baseExpense(), now)
 	if err != nil {
@@ -184,6 +188,13 @@ func TestDeleteCategoryMovesTransactionsAndPlans(t *testing.T) {
 	other := categoryByName(t, s, "l1", "Other")
 	if !other.IsFallback || other.ID != res.TargetID {
 		t.Fatalf("fallback = %+v, want the new Other category %s", other, res.TargetID)
+	}
+	var articleCat string
+	if err := db.QueryRow(`SELECT category_id FROM article WHERE id = 'a1'`).Scan(&articleCat); err != nil {
+		t.Fatal(err)
+	}
+	if articleCat != other.ID {
+		t.Errorf("article: category = %s, want %s", articleCat, other.ID)
 	}
 	for _, id := range []string{active, deleted} {
 		var cat string

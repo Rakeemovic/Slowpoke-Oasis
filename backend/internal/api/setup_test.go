@@ -57,7 +57,7 @@ func TestOnboardingFlowWithLogin(t *testing.T) {
 	ledgerID := decodeID(t, rec.Body.Bytes())
 
 	rec = doToken(t, h, http.MethodPost, "/ledgers/"+ledgerID+"/categories", bobToken,
-		map[string]any{"name": "Snacks"})
+		map[string]any{"name": "Sweets"})
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("create category: status %d, body %s", rec.Code, rec.Body)
 	}
@@ -196,8 +196,8 @@ func TestListCategoriesSortedByNameWithFlags(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
 		t.Fatalf("decode %s: %v", rec.Body, err)
 	}
-	if len(got) != 15 {
-		t.Fatalf("got %d categories, want 14 defaults plus one: %+v", len(got), got)
+	if len(got) != 18 {
+		t.Fatalf("got %d categories, want 17 defaults plus one: %+v", len(got), got)
 	}
 	for i := 1; i < len(got); i++ {
 		if strings.ToLower(got[i-1].Name) > strings.ToLower(got[i].Name) {

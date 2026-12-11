@@ -233,7 +233,8 @@ type DeletedCategory struct {
 
 // DeleteCategory removes a category (rule K2). Its transactions, including
 // soft-deleted ones, move to targetID, its planned amounts are added to the
-// target's, and its recurring payments switch to the target. The target must
+// target's, and its recurring payments and shopping articles switch to the
+// target. The target must
 // be another active category of the same kind (rule K8). An empty targetID
 // means the fallback category of that kind (rule K6). Everything happens in
 // one database transaction.
@@ -253,10 +254,16 @@ func (s *Store) DeleteCategory(ctx context.Context, ledgerID, categoryID, target
 		if err := movePlannedAmounts(ctx, tx, ledgerID, categoryID, out.TargetID); err != nil {
 			return err
 		}
-		// Recurring payments keep reminding, now with the new category.
+		// Recurring payments keep reminding and shopping articles keep
+		// booking, now with the new category (rule C5).
 		if _, err := tx.ExecContext(ctx,
 			`UPDATE recurring_payment SET category_id = ? WHERE ledger_id = ? AND category_id = ?`,
 			out.TargetID, ledgerID, categoryID,
+		); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx,
+			`UPDATE article SET category_id = ? WHERE category_id = ?`, out.TargetID, categoryID,
 		); err != nil {
 			return err
 		}
