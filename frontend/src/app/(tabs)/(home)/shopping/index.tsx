@@ -1,4 +1,3 @@
-import { Stack } from "expo-router";
 import { ShoppingBasket, ShoppingCart } from "lucide-react-native";
 import { useCallback, useState } from "react";
 
@@ -6,7 +5,6 @@ import { shopping } from "@/api/endpoints";
 import type { ShoppingItem } from "@/api/types";
 import { EmptyState } from "@/components/empty-state";
 import { ErrorMessage } from "@/components/error-message";
-import { HeaderActions } from "@/components/header-actions";
 import { ListRow, ListSection } from "@/components/list";
 import { Screen } from "@/components/screen";
 import { ShoppingListSwitch } from "@/components/shopping-list-switch";
@@ -18,10 +16,12 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Text } from "@/components/ui/text";
 import { useLoader } from "@/hooks/use-loader";
 import { moduleHue } from "@/lib/hues";
-import { useLexicon } from "@/lib/lexicon";
 import {
   activeLists,
   aisleLabel,
+  itemAisle,
+  itemAmount,
+  itemName,
   listToOpen,
   loadShoppingScopes,
   loadTrip,
@@ -35,14 +35,13 @@ const HUE = moduleHue("shopping");
 const loadModule = () => Promise.all([loadShoppingScopes(), loadTrip()]);
 
 /**
- * The Shopping module. Without a trip it shows one list at a time, the one
+ * The List pill of the Shopping module. Without a trip it shows one list at a time, the one
  * used last on this device, else a household's default list; the name on top
  * switches to another list of any scope. Items come in through the "+" below;
  * tapping one edits it. "Go shopping" starts a trip, and while one is open the
  * module shows shopping mode instead.
  */
 export default function ShoppingScreen() {
-  const { t } = useLexicon();
   const { data, error, loading, reload } = useLoader(loadModule);
   const [picked, setPicked] = useState<string>();
   const [starting, setStarting] = useState(false);
@@ -89,7 +88,6 @@ export default function ShoppingScreen() {
 
   return (
     <Screen>
-      <Stack.Screen options={{ title: t("market"), headerRight: () => <HeaderActions /> }} />
       {content()}
     </Screen>
   );
@@ -124,7 +122,7 @@ function ListItems({ open }: { open: OpenList }) {
       {items.data.map((item) => (
         <ListRow
           key={item.id}
-          title={item.free_text}
+          title={itemName(item)}
           subtitle={itemDetails(item)}
           chevron
           href={{ pathname: "/shopping/items/[itemId]", params: itemParams(open, item.id) }}
@@ -136,7 +134,8 @@ function ListItems({ open }: { open: OpenList }) {
 
 /** "2 l · Dairy", or nothing without quantity and aisle. */
 function itemDetails(item: ShoppingItem): string | undefined {
-  const parts = [item.quantity_note, item.aisle && aisleLabel(item.aisle)].filter(Boolean);
+  const aisle = itemAisle(item);
+  const parts = [itemAmount(item), aisle && aisleLabel(aisle)].filter(Boolean);
   return parts.length ? parts.join(" · ") : undefined;
 }
 

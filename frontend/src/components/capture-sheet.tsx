@@ -11,12 +11,14 @@ import { BottomSheet } from "@/components/bottom-sheet";
 import { ChoicePicker } from "@/components/choice-picker";
 import { ErrorMessage } from "@/components/error-message";
 import { FormField } from "@/components/form-field";
+import { ListRow, ListSection } from "@/components/list";
 import { QuestSizePicker } from "@/components/quest-size-picker";
 import { TopUpOffer, useBookingWithTopUp, withoutEmptyNote } from "@/components/top-up-offer";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { useLoader } from "@/hooks/use-loader";
+import { loadAllArticles, suggestArticles, type ScopedArticle } from "@/lib/catalog";
 import { errorMessage } from "@/lib/errors";
 import { moduleHue, type AppModule } from "@/lib/hues";
 import { loadMyLedgers } from "@/lib/ledgers";
@@ -196,20 +198,26 @@ function ExpenseCapture({ openLedgerId, onDone }: { openLedgerId?: string; onDon
   );
 }
 
-const loadCaptureLists = () => Promise.all([loadShoppingScopes(), loadTrip()]);
+async function loadCaptureLists() {
+  const [scopes, trip] = await Promise.all([loadShoppingScopes(), loadTrip()]);
+  return { scopes, trip, articles: await loadAllArticles(scopes) };
+}
 
 /**
  * Adds a shopping item in three taps: "+", the name, Save. It goes to the
  * list the Shopping module shows (or would open), during a trip to one of its
  * lists, so it counts as added in the shop (B2); the line under the fields
- * picks another list of any scope. The amount is optional; the aisle waits
- * for the edit screen.
+ * picks another list of any scope. While typing, articles of every catalog
+ * are suggested; a picked one goes on the list as an article item (S8),
+ * copied first if it is another scope's (C12). Without a pick the text is
+ * saved as free text with an optional amount; the rest waits for the edit screen.
  */
 function ItemCapture({ onDone }: { onDone: () => void }) {
   // loadCaptureLists is defined outside the component, so it is stable without useCallback.
   const { data, error, reload } = useLoader(loadCaptureLists);
   const [pickedId, setPickedId] = useState<string>();
   const [text, setText] = useState("");
+  const [article, setArticle] = useState<ScopedArticle>();
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [saveError, setSaveError] = useState<string>();
@@ -222,11 +230,25 @@ function ItemCapture({ onDone }: { onDone: () => void }) {
       </View>
     );
   }
-  const [scopes, trip] = data;
-  const lists = activeLists(scopes);
-  const target = lists.find((l) => l.list.id === pickedId) ?? listToOpen(scopes, trip);
+  const lists = activeLists(data.scopes);
+  const target = lists.find((l) => l.list.id === pickedId) ?? listToOpen(data.scopes, data.trip);
   if (!target) {
     return <ErrorMessage message="There is no shopping list to add to." />;
+  }
+  const suggestions = article ? [] : suggestArticles(data.articles, text, target.householdId);
+
+  function changeText(value: string) {
+    setText(value);
+    setArticle(undefined);
+  }
+
+  async function addArticle(list: OpenList, picked: ScopedArticle) {
+    let articleId = picked.article.id;
+    if (picked.householdId !== list.householdId) {
+      articleId = (await shopping.copyArticle(picked.householdId, articleId, list.householdId)).id;
+    }
+    const { merged } = await shopping.addArticle(list.householdId, list.list.id, { article_id: articleId });
+    return merged ? `One more ${picked.article.name} on ${list.list.name}` : `Added to ${list.list.name}`;
   }
 
   async function save() {
@@ -237,8 +259,12 @@ function ItemCapture({ onDone }: { onDone: () => void }) {
     setBusy(true);
     setSaveError(undefined);
     try {
-      await shopping.addItem(target.householdId, target.list.id, { free_text: trimmed, quantity_note: note.trim() });
-      toast.success(`Added to ${target.list.name}`);
+      if (article) {
+        toast.success(await addArticle(target, article));
+      } else {
+        await shopping.addItem(target.householdId, target.list.id, { free_text: trimmed, quantity_note: note.trim() });
+        toast.success(`Added to ${target.list.name}`);
+      }
       onDone();
     } catch (e) {
       setSaveError(errorMessage(e));
@@ -248,24 +274,49 @@ function ItemCapture({ onDone }: { onDone: () => void }) {
 
   return (
     <View className="gap-4">
-      <FormField
-        label="Item"
-        value={text}
-        onChangeText={setText}
-        autoFocus
-        returnKeyType="done"
-        onSubmitEditing={() => void save()}
-        maxLength={100}
-      />
-      <FormField
-        label="Amount (optional)"
-        value={note}
-        onChangeText={setNote}
-        placeholder="e.g. 2 l, 500 g, 6"
-        returnKeyType="done"
-        onSubmitEditing={() => void save()}
-        maxLength={30}
-      />
+      <View className="gap-2">
+        <FormField
+          label="Item"
+          value={text}
+          onChangeText={changeText}
+          autoFocus
+          returnKeyType="done"
+          onSubmitEditing={() => void save()}
+          maxLength={100}
+        />
+        {article && (
+          <Text variant="muted">
+            From the {article.scopeName} catalog{article.householdId !== target.householdId && ", copied to this list's"}
+          </Text>
+        )}
+        {suggestions.length > 0 && (
+          <ListSection title="From the catalog">
+            {suggestions.map((s) => (
+              <ListRow
+                key={s.article.id}
+                title={s.article.name}
+                subtitle={s.householdId === target.householdId ? undefined : s.scopeName}
+                label={`Use ${s.article.name} from ${s.scopeName}`}
+                onPress={() => {
+                  setText(s.article.name);
+                  setArticle(s);
+                }}
+              />
+            ))}
+          </ListSection>
+        )}
+      </View>
+      {!article && (
+        <FormField
+          label="Amount (optional)"
+          value={note}
+          onChangeText={setNote}
+          placeholder="e.g. 2 l, 500 g, 6"
+          returnKeyType="done"
+          onSubmitEditing={() => void save()}
+          maxLength={30}
+        />
+      )}
       <ListTarget lists={lists} target={target} onPick={setPickedId} />
       <ErrorMessage message={saveError} />
       <Button onPress={() => void save()} disabled={busy || !text.trim()}>

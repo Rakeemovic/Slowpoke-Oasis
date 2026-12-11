@@ -35,6 +35,13 @@ import type {
   SafeToSpend,
   SavingsGoal,
   SearchResult,
+  Article,
+  ArticleChange,
+  ArticleInput,
+  PriceChange,
+  ProductChange,
+  ProductInput,
+  Shop,
   ShoppingItem,
   ShoppingItemInput,
   ShoppingList,
@@ -402,6 +409,50 @@ export const shopping = {
   setItemState: (householdId: string | undefined, listId: string, itemId: string, state: ShoppingItem["state"]) =>
     request<void>("PATCH", `${shoppingPath(householdId)}/${enc(listId)}/items/${enc(itemId)}`, { state }),
 
+  /** `merged` when the list already held the article (S9). */
+  addArticle: (householdId: string | undefined, listId: string, item: ShoppingItemInput & { article_id: string }) =>
+    request<{ id: string; merged: boolean }>("POST", `${shoppingPath(householdId)}/${enc(listId)}/items`, item),
+
+  /** The scope's catalog, archived articles and products included. */
+  articles: (householdId?: string) => request<Article[]>("GET", catalogPath(householdId, "articles")),
+  /** A used name answers 409 with the existing `article_id` (C1). */
+  createArticle: (householdId: string | undefined, article: ArticleInput) =>
+    request<{ id: string; product_id?: string }>("POST", catalogPath(householdId, "articles"), article),
+  updateArticle: (householdId: string | undefined, articleId: string, change: ArticleChange) =>
+    request<void>("PATCH", catalogPath(householdId, `articles/${enc(articleId)}`), change),
+  /** Deletes the article, or archives it while lists use it (C11). */
+  removeArticle: (householdId: string | undefined, articleId: string) =>
+    request<{ archived: boolean }>("DELETE", catalogPath(householdId, `articles/${enc(articleId)}`)),
+  /** Copies into the user's catalog, or into `toHouseholdId`'s (C12); an article of that name is used instead. */
+  copyArticle: (householdId: string | undefined, articleId: string, toHouseholdId?: string) =>
+    request<{ id: string; created: boolean }>("POST", catalogPath(householdId, `articles/${enc(articleId)}/copy`), {
+      household_id: toHouseholdId,
+    }),
+  createProduct: (householdId: string | undefined, articleId: string, product: ProductInput) =>
+    request<{ id: string }>("POST", catalogPath(householdId, `articles/${enc(articleId)}/products`), product),
+  updateProduct: (householdId: string | undefined, articleId: string, productId: string, change: ProductChange) =>
+    request<void>("PATCH", catalogPath(householdId, `articles/${enc(articleId)}/products/${enc(productId)}`), change),
+  removeProduct: (householdId: string | undefined, articleId: string, productId: string) =>
+    request<{ archived: boolean }>(
+      "DELETE",
+      catalogPath(householdId, `articles/${enc(articleId)}/products/${enc(productId)}`),
+    ),
+  /** Oldest first (C9). */
+  prices: (householdId: string | undefined, articleId: string, productId: string) =>
+    request<PriceChange[]>(
+      "GET",
+      catalogPath(householdId, `articles/${enc(articleId)}/products/${enc(productId)}/prices`),
+    ),
+
+  shops: (householdId?: string) => request<Shop[]>("GET", catalogPath(householdId, "shops")),
+  createShop: (householdId: string | undefined, name: string) =>
+    request<{ id: string }>("POST", catalogPath(householdId, "shops"), { name }),
+  updateShop: (householdId: string | undefined, shopId: string, change: { name?: string; archived?: false }) =>
+    request<void>("PATCH", catalogPath(householdId, `shops/${enc(shopId)}`), change),
+  /** Deletes the shop, or archives it while products or lists name it (C11). */
+  removeShop: (householdId: string | undefined, shopId: string) =>
+    request<{ archived: boolean }>("DELETE", catalogPath(householdId, `shops/${enc(shopId)}`)),
+
   /** The open trip; 404 without one. */
   trip: () => request<ShoppingTrip>("GET", "/me/shopping-trip"),
   startTrip: (listIds: string[]) => request<{ id: string }>("POST", "/me/shopping-trip", { list_ids: listIds }),
@@ -410,7 +461,12 @@ export const shopping = {
 };
 
 function shoppingPath(householdId?: string) {
-  return `${householdId ? `/households/${enc(householdId)}` : "/me"}/shopping-lists`;
+  return catalogPath(householdId, "shopping-lists");
+}
+
+/** A path inside a shopping scope: the household's, or the user's own. */
+function catalogPath(householdId: string | undefined, rest: string) {
+  return `${householdId ? `/households/${enc(householdId)}` : "/me"}/${rest}`;
 }
 
 // IDs come from the API, but encoding keeps a malformed one from changing the path.

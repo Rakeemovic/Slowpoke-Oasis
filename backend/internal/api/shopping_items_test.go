@@ -177,7 +177,7 @@ func TestShoppingArticleItemsMoveAndCopy(t *testing.T) {
 	shared := shoppingLists(t, h, home+"/shopping-lists", token)[0].ID
 	mine := shoppingLists(t, h, "/me/shopping-lists", token)[0].ID
 
-	rice := createArticle(t, h, home+"/articles", token, map[string]any{"name": "Rice", "dimension": "mass"})
+	rice := createArticle(t, h, home+"/articles", token, map[string]any{"name": "Rice", "dimension": "mass", "aisle": "pantry_goods"})
 	base := home + "/shopping-lists/" + shared + "/items"
 	item := addShoppingItem(t, h, base, token, map[string]any{"article_id": rice, "amount": 300})
 	rec := doToken(t, h, http.MethodPost, base, token, map[string]any{"article_id": rice, "amount": 200})
@@ -185,8 +185,11 @@ func TestShoppingArticleItemsMoveAndCopy(t *testing.T) {
 	rec = doToken(t, h, http.MethodPost, base, token, map[string]any{"article_id": rice, "free_text": "Rice"})
 	expectStatus(t, "article with text", rec.Code, http.StatusBadRequest)
 	items := shoppingItems(t, h, base, token)
-	if len(items) != 1 || items[0].FreeText != nil || *items[0].AmountNeeded != 500 || len(items[0].Sources) != 1 {
+	if len(items) != 1 || items[0].FreeText != nil || *items[0].ArticleName != "Rice" || *items[0].AmountNeeded != 500 || len(items[0].Sources) != 1 {
 		t.Fatalf("items: %+v, want rice with 500 g", items)
+	}
+	if *items[0].ArticleDimension != "mass" || *items[0].ArticleAisle != "pantry_goods" || items[0].Aisle != nil {
+		t.Errorf("article fields: %+v, want mass and the article's aisle beside the item's", items[0])
 	}
 
 	move := base + "/" + item + "/move"

@@ -744,6 +744,7 @@ export interface ShoppingList {
   name: string;
   is_default: boolean;
   archived: boolean;
+  shop_id: string | null;
 }
 
 export interface ShoppingListChange {
@@ -751,6 +752,8 @@ export interface ShoppingListChange {
   archived?: boolean;
   /** Only true: the default moves to this list. */
   is_default?: true;
+  /** Empty removes the shop (rule C10). */
+  shop_id?: string;
 }
 
 /** The fixed shop aisles in walking order (rule C4). */
@@ -768,10 +771,21 @@ export type Aisle =
   | "pets"
   | "other";
 
-/** A free-text item on a shopping list (rules S7, S11). */
+/** An item on a shopping list: free text (S7) or an article (S8–S10), with its state (S11). */
 export interface ShoppingItem {
   id: string;
-  free_text: string;
+  /** Null for an article item. */
+  free_text: string | null;
+  article_id: string | null;
+  article_name: string | null;
+  article_dimension: Dimension | null;
+  /** The article's aisle; the item's own `aisle` wins. */
+  article_aisle: Aisle | null;
+  /** Sum of the sources' amounts in the article's base unit (S10). */
+  amount_needed: number | null;
+  packages: number | null;
+  product_id: string | null;
+  sources: { kind: "manual" | "recipe" | "pantry"; amount: number | null; recipe_id: string | null; servings: number | null }[];
   quantity_note: string | null;
   aisle: Aisle | null;
   state: "open" | "in_cart" | "unavailable";
@@ -780,11 +794,104 @@ export interface ShoppingItem {
   added_during_trip: boolean;
 }
 
-/** An item to add or a change to one; an empty note or aisle removes it. */
+/**
+ * An item to add or a change to one; an empty note or aisle removes it.
+ * Text and note are for free text, the rest for article items (S8).
+ */
 export interface ShoppingItemInput {
   free_text?: string;
   quantity_note?: string;
   aisle?: Aisle | "";
+  article_id?: string;
+  /** In the article's base unit, or in `unit`; 0 removes it. */
+  amount?: number;
+  unit?: string;
+  /** 0 removes them. */
+  packages?: number;
+  /** Empty removes it. */
+  product_id?: string;
+}
+
+/** An article's base unit: grams, millilitres or pieces (rule C2). */
+export type Dimension = "mass" | "volume" | "count";
+
+/** An article of a scope's catalog with its products (rules C1–C8). */
+export interface Article {
+  id: string;
+  name: string;
+  dimension: Dimension;
+  piece_grams: number | null;
+  aisle: Aisle | null;
+  category_id: string | null;
+  archived: boolean;
+  created_by: string;
+  products: Product[];
+}
+
+/** A package of an article; a null name means the article's, a null price an unknown one. */
+export interface Product {
+  id: string;
+  name: string | null;
+  /** In the article's base unit. */
+  package_amount: number;
+  price_cents: number | null;
+  shop_id: string | null;
+  is_default: boolean;
+  archived: boolean;
+  created_by: string;
+}
+
+export interface ProductInput {
+  name?: string;
+  package_amount: number;
+  price_cents?: number | null;
+  shop_id?: string;
+}
+
+export interface ArticleInput {
+  name: string;
+  dimension: Dimension;
+  piece_grams?: number;
+  aisle?: Aisle | "";
+  category_id?: string;
+  product?: ProductInput;
+}
+
+/** Empty strings and 0 remove a value. */
+export interface ArticleChange {
+  name?: string;
+  dimension?: Dimension;
+  piece_grams?: number;
+  aisle?: Aisle | "";
+  category_id?: string;
+  /** Only false: restores the article. */
+  archived?: false;
+}
+
+/** `price_cents: null` makes the price unknown; empty name or shop removes it. */
+export interface ProductChange {
+  name?: string;
+  package_amount?: number;
+  price_cents?: number | null;
+  shop_id?: string;
+  /** Only true. */
+  is_default?: true;
+  /** Only false: restores the product. */
+  archived?: false;
+}
+
+/** One change of a product's price, oldest first; null = became unknown (C9). */
+export interface PriceChange {
+  price_cents: number | null;
+  changed_at: string;
+  changed_by: string;
+}
+
+export interface Shop {
+  id: string;
+  name: string;
+  archived: boolean;
+  created_by: string;
 }
 
 /** The user's open shopping trip (rule B1). */
