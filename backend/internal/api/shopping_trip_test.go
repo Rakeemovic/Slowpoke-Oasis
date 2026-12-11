@@ -93,7 +93,7 @@ func TestShoppingTrip(t *testing.T) {
 	coffeeID := addShoppingItem(t, h, personal, bobToken, map[string]any{"free_text": "Coffee"})
 	marked := map[string]bool{}
 	for _, it := range append(shoppingItems(t, h, shared, bobToken), shoppingItems(t, h, personal, bobToken)...) {
-		marked[it.FreeText] = it.AddedDuringTrip
+		marked[*it.FreeText] = it.AddedDuringTrip
 	}
 	if marked["Bread"] || !marked["Chocolate"] || marked["Milk"] || !marked["Coffee"] {
 		t.Errorf("added during the trip: %v, want only Chocolate and Coffee", marked)

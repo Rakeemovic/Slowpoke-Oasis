@@ -23,6 +23,8 @@ var (
 	ErrListArchived        = errors.New("the shopping list is archived; restore it to change its items")
 	ErrItemInOtherCart     = errors.New("the item is already in another member's cart")
 	ErrNotShoppingList     = errors.New("items go into the cart only while shopping their list; start a shopping trip with it first")
+	ErrNotFreeText         = errors.New("only free-text items have a text and a quantity note")
+	ErrNotArticleItem      = errors.New("only article items have an amount, packages and a product")
 )
 
 // maxItemsPerList keeps a list manageable (rule S7). Bought items leave their
@@ -42,11 +44,19 @@ const (
 	StateUnavailable = "unavailable"
 )
 
-// Item is a free-text item on a shopping list. Optional fields are empty when
-// not set.
+// Item is an item on a shopping list: a free text or a catalog article (rule
+// S7). Optional fields are empty or zero when not set.
 type Item struct {
-	ID           string
-	FreeText     string
+	ID        string
+	FreeText  string
+	ArticleID string
+	// AmountNeeded is the sum of the sources' amounts in the article's base
+	// unit, nil without any (rule S10).
+	AmountNeeded *int64
+	// Packages and ProductID are the manual choice (rule S8).
+	Packages     int
+	ProductID    string
+	Sources      []Source
 	QuantityNote string
 	Aisle        string
 	State        string
@@ -64,13 +74,26 @@ type NewItem struct {
 	Aisle        string
 }
 
+// Source is a reason for an article item (rule S10).
+type Source struct {
+	Kind     string
+	Amount   *int64
+	RecipeID string
+	Servings int
+}
+
 // ItemPatch changes an item. Nil fields stay unchanged; an empty quantity
-// note or aisle removes it.
+// note, aisle or product and an amount or packages of 0 remove them. Text and
+// quantity note are for free-text items, amount, packages and product for
+// article items.
 type ItemPatch struct {
 	FreeText     *string
 	QuantityNote *string
 	Aisle        *string
 	State        *string
+	Amount       *int64
+	Packages     *int
+	ProductID    *string
 }
 
 // Items returns the items of a list in the order they were added.
@@ -81,21 +104,46 @@ func (s *Store) Items(ctx context.Context, sc Scope, listID string) ([]Item, err
 			return err
 		}
 		rows, err := tx.QueryContext(ctx, `
-			SELECT id, coalesce(free_text, ''), coalesce(quantity_note, ''), coalesce(aisle, ''),
+			SELECT id, coalesce(free_text, ''), coalesce(article_id, ''), amount_needed, coalesce(packages, 0),
+			       coalesce(product_id, ''), coalesce(quantity_note, ''), coalesce(aisle, ''),
 			       state, coalesce(in_cart_by, ''), added_by, added_during_trip
 			FROM shopping_item WHERE list_id = ?
 			ORDER BY created_at, rowid`, listID)
 		if err != nil {
 			return err
 		}
-		defer rows.Close()
+		index := map[string]int{}
 		for rows.Next() {
 			var it Item
-			if err := rows.Scan(&it.ID, &it.FreeText, &it.QuantityNote, &it.Aisle,
+			if err := rows.Scan(&it.ID, &it.FreeText, &it.ArticleID, &it.AmountNeeded, &it.Packages,
+				&it.ProductID, &it.QuantityNote, &it.Aisle,
 				&it.State, &it.InCartBy, &it.AddedBy, &it.AddedDuringTrip); err != nil {
+				rows.Close()
 				return err
 			}
+			index[it.ID] = len(items)
 			items = append(items, it)
+		}
+		if err := rows.Close(); err != nil {
+			return err
+		}
+
+		rows, err = tx.QueryContext(ctx, `
+			SELECT s.item_id, s.kind, s.amount, coalesce(s.recipe_id, ''), coalesce(s.servings, 0)
+			FROM shopping_item_source s JOIN shopping_item i ON i.id = s.item_id
+			WHERE i.list_id = ? ORDER BY s.rowid`, listID)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var itemID string
+			var src Source
+			if err := rows.Scan(&itemID, &src.Kind, &src.Amount, &src.RecipeID, &src.Servings); err != nil {
+				return err
+			}
+			it := &items[index[itemID]]
+			it.Sources = append(it.Sources, src)
 		}
 		return rows.Err()
 	})
@@ -122,13 +170,8 @@ func (s *Store) CreateItem(ctx context.Context, sc Scope, listID, userID string,
 		if err := requireActiveList(ctx, tx, sc, listID); err != nil {
 			return err
 		}
-		var count int
-		if err := tx.QueryRowContext(ctx,
-			`SELECT count(*) FROM shopping_item WHERE list_id = ?`, listID).Scan(&count); err != nil {
+		if err := checkRoom(ctx, tx, listID); err != nil {
 			return err
-		}
-		if count >= maxItemsPerList {
-			return ErrItemLimit
 		}
 		duringTrip, err := onTrip(ctx, tx, userID, listID)
 		if err != nil {
@@ -170,18 +213,31 @@ func (s *Store) UpdateItem(ctx context.Context, sc Scope, listID, itemID, userID
 	if p.State != nil && !slices.Contains([]string{StateOpen, StateInCart, StateUnavailable}, *p.State) {
 		return ErrInvalidItemState
 	}
+	if err := checkItemAmounts(p.Amount, p.Packages); err != nil {
+		return err
+	}
 	return store.InTx(ctx, s.db, func(tx *sql.Tx) error {
 		if err := requireActiveList(ctx, tx, sc, listID); err != nil {
 			return err
 		}
-		var inCartBy string
+		var inCartBy, articleID string
 		err := tx.QueryRowContext(ctx,
-			`SELECT coalesce(in_cart_by, '') FROM shopping_item WHERE id = ? AND list_id = ?`,
-			itemID, listID).Scan(&inCartBy)
+			`SELECT coalesce(in_cart_by, ''), coalesce(article_id, '') FROM shopping_item WHERE id = ? AND list_id = ?`,
+			itemID, listID).Scan(&inCartBy, &articleID)
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrItemNotFound
 		}
 		if err != nil {
+			return err
+		}
+		isArticle := articleID != ""
+		if isArticle && (p.FreeText != nil || p.QuantityNote != nil) {
+			return ErrNotFreeText
+		}
+		if !isArticle && (p.Amount != nil || p.Packages != nil || p.ProductID != nil) {
+			return ErrNotArticleItem
+		}
+		if err := patchArticleItem(ctx, tx, itemID, articleID, p); err != nil {
 			return err
 		}
 
