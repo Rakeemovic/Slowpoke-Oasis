@@ -176,3 +176,66 @@ func TestCatalogPermissions(t *testing.T) {
 	rec = doToken(t, h, http.MethodDelete, "/auth/account", daveToken, map[string]any{"password": "correct horse battery"})
 	expectStatus(t, "dave deletes his account", rec.Code, http.StatusNoContent)
 }
+
+// C10, C11: shops, named by products and lists of the same scope.
+func TestCatalogShops(t *testing.T) {
+	h := newTestHandler(t)
+	_, token := register(t, h, "bob")
+	rec := doToken(t, h, http.MethodPost, "/households", token, map[string]any{"name": "Flat"})
+	householdID := decodeID(t, rec.Body.Bytes())
+
+	addShop := func(base, name string) string {
+		t.Helper()
+		rec := doToken(t, h, http.MethodPost, base, token, map[string]any{"name": name})
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("add shop %q: status %d, body %s", name, rec.Code, rec.Body)
+		}
+		return decodeID(t, rec.Body.Bytes())
+	}
+	marketID := addShop("/me/shops", "Market")
+	sharedShopID := addShop("/households/"+householdID+"/shops", "Corner shop")
+	rec = doToken(t, h, http.MethodPost, "/me/shops", token, map[string]any{"name": "market"})
+	expectStatus(t, "shop name used", rec.Code, http.StatusConflict)
+	rec = doToken(t, h, http.MethodPost, "/me/shops", token, map[string]any{"name": ""})
+	expectStatus(t, "blank shop name", rec.Code, http.StatusBadRequest)
+
+	// Products and lists name a shop of their own scope only.
+	rec = doToken(t, h, http.MethodPost, "/me/articles", token, map[string]any{
+		"name": "Rice", "dimension": "mass", "product": map[string]any{"package_amount": 500, "shop_id": sharedShopID},
+	})
+	expectStatus(t, "product in a household shop", rec.Code, http.StatusBadRequest)
+	createArticle(t, h, "/me/articles", token, map[string]any{
+		"name": "Rice", "dimension": "mass", "product": map[string]any{"package_amount": 500, "shop_id": marketID},
+	})
+	listID := shoppingLists(t, h, "/me/shopping-lists", token)[0].ID
+	rec = doToken(t, h, http.MethodPatch, "/me/shopping-lists/"+listID, token, map[string]any{"shop_id": sharedShopID})
+	expectStatus(t, "list at a household shop", rec.Code, http.StatusBadRequest)
+
+	// In use, a shop is archived and offered no more until restored.
+	rec = doToken(t, h, http.MethodDelete, "/me/shops/"+marketID, token, nil)
+	if rec.Code != http.StatusOK || rec.Body.String() != "{\"archived\":true}\n" {
+		t.Errorf("remove the market: status %d, body %s", rec.Code, rec.Body)
+	}
+	rec = doToken(t, h, http.MethodPatch, "/me/shopping-lists/"+listID, token, map[string]any{"shop_id": marketID})
+	expectStatus(t, "list at an archived shop", rec.Code, http.StatusConflict)
+	rec = doToken(t, h, http.MethodPatch, "/me/shops/"+marketID, token, map[string]any{"archived": false})
+	expectStatus(t, "restore the market", rec.Code, http.StatusNoContent)
+	rec = doToken(t, h, http.MethodPatch, "/me/shopping-lists/"+listID, token, map[string]any{"shop_id": marketID})
+	expectStatus(t, "list at the market", rec.Code, http.StatusNoContent)
+	if lists := shoppingLists(t, h, "/me/shopping-lists", token); lists[0].ShopID == nil || *lists[0].ShopID != marketID {
+		t.Errorf("list shop: %+v, want the market", lists[0])
+	}
+
+	// Unused, a shop is deleted.
+	rec = doToken(t, h, http.MethodDelete, "/households/"+householdID+"/shops/"+sharedShopID, token, nil)
+	if rec.Code != http.StatusOK || rec.Body.String() != "{\"archived\":false}\n" {
+		t.Errorf("remove the corner shop: status %d, body %s", rec.Code, rec.Body)
+	}
+
+	// At most 50 shops per scope.
+	for i := 2; i <= 50; i++ {
+		addShop("/me/shops", fmt.Sprintf("Shop %d", i))
+	}
+	rec = doToken(t, h, http.MethodPost, "/me/shops", token, map[string]any{"name": "One too many"})
+	expectStatus(t, "51st shop", rec.Code, http.StatusConflict)
+}

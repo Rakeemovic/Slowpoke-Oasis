@@ -13,6 +13,8 @@ type shoppingListResponse struct {
 	Name      string `json:"name"`
 	IsDefault bool   `json:"is_default"`
 	Archived  bool   `json:"archived"`
+	// ShopID is null when the list names no shop.
+	ShopID *string `json:"shop_id"`
 }
 
 // shoppingScope returns the scope in the path (rule S1): the household for
@@ -41,7 +43,7 @@ func (s *Server) listShoppingLists(w http.ResponseWriter, r *http.Request) {
 	}
 	out := make([]shoppingListResponse, len(lists))
 	for i, l := range lists {
-		out[i] = shoppingListResponse{ID: l.ID, Name: l.Name, IsDefault: l.IsDefault, Archived: l.Archived}
+		out[i] = shoppingListResponse{ID: l.ID, Name: l.Name, IsDefault: l.IsDefault, Archived: l.Archived, ShopID: nullIfEmpty(l.ShopID)}
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -76,11 +78,12 @@ func (s *Server) updateShoppingList(w http.ResponseWriter, r *http.Request) {
 		Name      *string `json:"name"`
 		Archived  *bool   `json:"archived"`
 		IsDefault *bool   `json:"is_default"`
+		ShopID    *string `json:"shop_id"`
 	}
 	if !decodeJSON(w, r, &req) {
 		return
 	}
-	patch := shopping.ListPatch{Name: req.Name, Archived: req.Archived, Default: req.IsDefault}
+	patch := shopping.ListPatch{Name: req.Name, Archived: req.Archived, Default: req.IsDefault, ShopID: req.ShopID}
 	noContentOrFail(w, s.shopping.UpdateList(r.Context(), scope, r.PathValue("list"), patch, s.now()))
 }
 
@@ -231,4 +234,80 @@ func (s *Server) cancelShoppingTrip(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	noContentOrFail(w, s.shopping.CancelTrip(r.Context(), userID))
+}
+
+// shopResponse is a shop of a scope.
+type shopResponse struct {
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	Archived  bool   `json:"archived"`
+	CreatedBy string `json:"created_by"`
+}
+
+// GET .../shops
+func (s *Server) listShops(w http.ResponseWriter, r *http.Request) {
+	scope, _, ok := s.shoppingScope(w, r)
+	if !ok {
+		return
+	}
+	shops, err := s.shopping.Shops(r.Context(), scope)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	out := make([]shopResponse, len(shops))
+	for i, sh := range shops {
+		out[i] = shopResponse{ID: sh.ID, Name: sh.Name, Archived: sh.Archived, CreatedBy: sh.CreatedBy}
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// POST .../shops
+func (s *Server) createShop(w http.ResponseWriter, r *http.Request) {
+	scope, actor, ok := s.shoppingScope(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		Name string `json:"name"`
+	}
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	id, err := s.shopping.CreateShop(r.Context(), scope, actor, req.Name, s.now())
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]string{"id": id})
+}
+
+// PATCH .../shops/{shop}
+func (s *Server) updateShop(w http.ResponseWriter, r *http.Request) {
+	scope, actor, ok := s.shoppingScope(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		Name     *string `json:"name"`
+		Archived *bool   `json:"archived"`
+	}
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	noContentOrFail(w, s.shopping.UpdateShop(r.Context(), scope, actor, r.PathValue("shop"), shopping.ShopPatch{Name: req.Name, Archived: req.Archived}))
+}
+
+// DELETE .../shops/{shop}: deletes, or archives while in use (rule C11).
+func (s *Server) removeShop(w http.ResponseWriter, r *http.Request) {
+	scope, actor, ok := s.shoppingScope(w, r)
+	if !ok {
+		return
+	}
+	archived, err := s.shopping.RemoveShop(r.Context(), scope, actor, r.PathValue("shop"), s.now())
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"archived": archived})
 }

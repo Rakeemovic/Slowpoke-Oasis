@@ -61,6 +61,8 @@ type List struct {
 	Name      string
 	IsDefault bool
 	Archived  bool
+	// ShopID is the shop the list is shopped at, empty for none (rule C10).
+	ShopID string
 }
 
 // ListPatch changes a shopping list. Nil fields stay unchanged. Default may
@@ -69,6 +71,8 @@ type ListPatch struct {
 	Name     *string
 	Archived *bool
 	Default  *bool
+	// ShopID names an active shop of the scope; empty removes it (C10).
+	ShopID *string
 }
 
 // Lists returns all lists of a scope: active ones first, the default list on
@@ -82,7 +86,7 @@ func (s *Store) Lists(ctx context.Context, sc Scope, now time.Time) ([]List, err
 		}
 		cond, arg := sc.where()
 		rows, err := tx.QueryContext(ctx, `
-			SELECT id, name, is_default, archived_at IS NOT NULL FROM shopping_list
+			SELECT id, name, is_default, archived_at IS NOT NULL, coalesce(shop_id, '') FROM shopping_list
 			WHERE `+cond+`
 			ORDER BY archived_at IS NOT NULL, is_default DESC, lower(name), id`, arg)
 		if err != nil {
@@ -91,7 +95,7 @@ func (s *Store) Lists(ctx context.Context, sc Scope, now time.Time) ([]List, err
 		defer rows.Close()
 		for rows.Next() {
 			var l List
-			if err := rows.Scan(&l.ID, &l.Name, &l.IsDefault, &l.Archived); err != nil {
+			if err := rows.Scan(&l.ID, &l.Name, &l.IsDefault, &l.Archived, &l.ShopID); err != nil {
 				return err
 			}
 			lists = append(lists, l)
@@ -122,7 +126,7 @@ func (s *Store) CreateList(ctx context.Context, sc Scope, name string, now time.
 }
 
 // UpdateList renames, archives, restores or makes a list the default
-// (rules S5, S6).
+// (rules S5, S6), or sets its shop (C10).
 func (s *Store) UpdateList(ctx context.Context, sc Scope, listID string, p ListPatch, now time.Time) error {
 	if p.Default != nil && !*p.Default {
 		return ErrInvalidDefault
@@ -163,6 +167,15 @@ func (s *Store) UpdateList(ctx context.Context, sc Scope, listID string, p ListP
 
 		if p.Name != nil {
 			if err := execList(ctx, tx, `UPDATE shopping_list SET name = ? WHERE id = ?`, name, listID); err != nil {
+				return err
+			}
+		}
+		if p.ShopID != nil {
+			if err := checkShop(ctx, tx, sc, *p.ShopID); err != nil {
+				return err
+			}
+			if err := execList(ctx, tx, `UPDATE shopping_list SET shop_id = ? WHERE id = ?`,
+				store.NullIfEmpty(*p.ShopID), listID); err != nil {
 				return err
 			}
 		}

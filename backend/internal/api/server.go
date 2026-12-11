@@ -130,6 +130,10 @@ func (s *Server) Routes() http.Handler {
 		mux.HandleFunc("POST "+prefix+"/articles/{article}/products", s.createProduct)
 		mux.HandleFunc("PATCH "+prefix+"/articles/{article}/products/{product}", s.updateProduct)
 		mux.HandleFunc("DELETE "+prefix+"/articles/{article}/products/{product}", s.removeProduct)
+		mux.HandleFunc("GET "+prefix+"/shops", s.listShops)
+		mux.HandleFunc("POST "+prefix+"/shops", s.createShop)
+		mux.HandleFunc("PATCH "+prefix+"/shops/{shop}", s.updateShop)
+		mux.HandleFunc("DELETE "+prefix+"/shops/{shop}", s.removeShop)
 	}
 	// Shopping trips (rules B1-B3).
 	mux.HandleFunc("POST /me/shopping-trip", s.startShoppingTrip)
