@@ -212,7 +212,7 @@ func (s *Server) updateProduct(w http.ResponseWriter, r *http.Request) {
 		Name: req.Name, PackageAmount: req.PackageAmount, SetPrice: req.PriceCents.Set, PriceCents: req.PriceCents.Value,
 		ShopID: req.ShopID, Default: req.IsDefault, Archived: req.Archived,
 	}
-	noContentOrFail(w, s.shopping.UpdateProduct(r.Context(), scope, actor, r.PathValue("article"), r.PathValue("product"), patch))
+	noContentOrFail(w, s.shopping.UpdateProduct(r.Context(), scope, actor, r.PathValue("article"), r.PathValue("product"), patch, s.now()))
 }
 
 // DELETE .../articles/{article}/products/{product}: deletes, or archives while in use (rule C11).
@@ -234,4 +234,29 @@ func nullIfZeroInt(n int) *int {
 		return nil
 	}
 	return &n
+}
+
+// priceResponse is one price change; a null price became unknown.
+type priceResponse struct {
+	PriceCents *int64 `json:"price_cents"`
+	ChangedAt  string `json:"changed_at"`
+	ChangedBy  string `json:"changed_by"`
+}
+
+// GET .../articles/{article}/products/{product}/prices, oldest first (rule C9).
+func (s *Server) listProductPrices(w http.ResponseWriter, r *http.Request) {
+	scope, _, ok := s.shoppingScope(w, r)
+	if !ok {
+		return
+	}
+	prices, err := s.shopping.Prices(r.Context(), scope, r.PathValue("article"), r.PathValue("product"))
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	out := make([]priceResponse, len(prices))
+	for i, p := range prices {
+		out[i] = priceResponse{PriceCents: p.PriceCents, ChangedAt: p.ChangedAt, ChangedBy: p.ChangedBy}
+	}
+	writeJSON(w, http.StatusOK, out)
 }

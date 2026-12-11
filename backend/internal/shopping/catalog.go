@@ -353,7 +353,7 @@ func (s *Store) CreateProduct(ctx context.Context, sc Scope, a Actor, articleID 
 }
 
 // UpdateProduct changes a product, makes it the default (C8) or restores it.
-func (s *Store) UpdateProduct(ctx context.Context, sc Scope, a Actor, articleID, productID string, p ProductPatch) error {
+func (s *Store) UpdateProduct(ctx context.Context, sc Scope, a Actor, articleID, productID string, p ProductPatch, now time.Time) error {
 	var name string
 	if p.Name != nil {
 		var err error
@@ -393,7 +393,7 @@ func (s *Store) UpdateProduct(ctx context.Context, sc Scope, a Actor, articleID,
 			}
 		}
 		if p.SetPrice {
-			if err := exec(`UPDATE product SET price_cents = ? WHERE id = ?`, p.PriceCents, productID); err != nil {
+			if err := setPrice(ctx, tx, a, productID, p.PriceCents, now); err != nil {
 				return err
 			}
 		}
@@ -488,6 +488,32 @@ func insertProduct(ctx context.Context, tx *sql.Tx, sc Scope, a Actor, articleID
 		        NOT EXISTS (SELECT 1 FROM product WHERE article_id = ? AND is_default = 1), ?, ?)`,
 		id, articleID, store.NullIfEmpty(sc.UserID), store.NullIfEmpty(sc.HouseholdID), store.NullIfEmpty(p.Name),
 		p.PackageAmount, p.PriceCents, store.NullIfEmpty(p.ShopID), articleID, a.UserID, store.Timestamp(now))
+	if err != nil || p.PriceCents == nil {
+		return err
+	}
+	return recordPrice(ctx, tx, a, id, p.PriceCents, now)
+}
+
+// setPrice changes a product's price and records the change (rule C9); the
+// same price again is no change.
+func setPrice(ctx context.Context, tx *sql.Tx, a Actor, productID string, cents *int64, now time.Time) error {
+	res, err := tx.ExecContext(ctx,
+		`UPDATE product SET price_cents = ? WHERE id = ? AND price_cents IS NOT ?`, cents, productID, cents)
+	if err != nil {
+		return err
+	}
+	if n, err := res.RowsAffected(); err != nil || n == 0 {
+		return err
+	}
+	return recordPrice(ctx, tx, a, productID, cents, now)
+}
+
+// recordPrice adds a row to a product's price history; nil records that the
+// price became unknown.
+func recordPrice(ctx context.Context, tx *sql.Tx, a Actor, productID string, cents *int64, now time.Time) error {
+	_, err := tx.ExecContext(ctx,
+		`INSERT INTO product_price (product_id, price_cents, changed_at, changed_by) VALUES (?, ?, ?, ?)`,
+		productID, cents, store.Timestamp(now), a.UserID)
 	return err
 }
 
@@ -616,4 +642,39 @@ func nullIfZero(n int) any {
 		return nil
 	}
 	return n
+}
+
+// PriceChange is one entry of a product's price history; PriceCents is nil
+// when the price became unknown.
+type PriceChange struct {
+	PriceCents *int64
+	ChangedAt  string
+	ChangedBy  string
+}
+
+// Prices returns the price history of a product of the scope, oldest first
+// (rule C9).
+func (s *Store) Prices(ctx context.Context, sc Scope, articleID, productID string) ([]PriceChange, error) {
+	prices := []PriceChange{}
+	err := store.InTx(ctx, s.db, func(tx *sql.Tx) error {
+		if _, err := productRow(ctx, tx, sc, articleID, productID); err != nil {
+			return err
+		}
+		rows, err := tx.QueryContext(ctx, `
+			SELECT price_cents, changed_at, changed_by FROM product_price
+			WHERE product_id = ? ORDER BY changed_at, rowid`, productID)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var p PriceChange
+			if err := rows.Scan(&p.PriceCents, &p.ChangedAt, &p.ChangedBy); err != nil {
+				return err
+			}
+			prices = append(prices, p)
+		}
+		return rows.Err()
+	})
+	return prices, err
 }

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strings"
 	"testing"
 )
 
@@ -162,11 +163,17 @@ func TestCatalogPermissions(t *testing.T) {
 	rec = doToken(t, h, http.MethodDelete, base+"/"+teaID, bobToken, nil)
 	expectStatus(t, "the owner removes it", rec.Code, http.StatusOK)
 
-	coffeeID := createArticle(t, h, base, carolToken, map[string]any{"name": "Coffee", "dimension": "mass"})
+	coffeeID := createArticle(t, h, base, carolToken, map[string]any{
+		"name": "Coffee", "dimension": "mass", "product": map[string]any{"package_amount": 500, "price_cents": 699},
+	})
 	rec = doToken(t, h, http.MethodDelete, "/households/"+householdID+"/members/"+carolID, bobToken, nil)
 	expectStatus(t, "remove carol", rec.Code, http.StatusNoContent)
 	if got := articles(t, h, base, bobToken); len(got) != 1 || got[0].ID != coffeeID || got[0].CreatedBy != "former-member" {
 		t.Errorf("after carol left: %+v, want coffee by the placeholder", got)
+	}
+	prices := base + "/" + coffeeID + "/products/" + articles(t, h, base, bobToken)[0].Products[0].ID + "/prices"
+	if rec = doToken(t, h, http.MethodGet, prices, bobToken, nil); !strings.Contains(rec.Body.String(), `"changed_by":"former-member"`) {
+		t.Errorf("price history after carol left: %s, want the placeholder", rec.Body)
 	}
 
 	// Deleting an account with a personal catalog works.
@@ -238,4 +245,53 @@ func TestCatalogShops(t *testing.T) {
 	}
 	rec = doToken(t, h, http.MethodPost, "/me/shops", token, map[string]any{"name": "One too many"})
 	expectStatus(t, "51st shop", rec.Code, http.StatusConflict)
+}
+
+// C9: every price change of a product is kept, the first price included.
+func TestCatalogPriceHistory(t *testing.T) {
+	h := newTestHandler(t)
+	bobID, token := register(t, h, "bob")
+	_, daveToken := register(t, h, "dave")
+	rec := doToken(t, h, http.MethodPost, "/me/articles", token, map[string]any{
+		"name": "Coffee", "dimension": "mass", "product": map[string]any{"package_amount": 500, "price_cents": 699},
+	})
+	expectStatus(t, "create coffee", rec.Code, http.StatusCreated)
+	var created struct {
+		ID        string `json:"id"`
+		ProductID string `json:"product_id"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &created); err != nil {
+		t.Fatal(err)
+	}
+	product := "/me/articles/" + created.ID + "/products/" + created.ProductID
+
+	for _, price := range []any{799, 799, nil, 0} { // the repeated 799 is no change
+		rec = doToken(t, h, http.MethodPatch, product, token, map[string]any{"price_cents": price})
+		expectStatus(t, fmt.Sprintf("price %v", price), rec.Code, http.StatusNoContent)
+	}
+	rec = doToken(t, h, http.MethodPatch, product, token, map[string]any{"name": "Beans"})
+	expectStatus(t, "rename only", rec.Code, http.StatusNoContent)
+
+	rec = doToken(t, h, http.MethodGet, product+"/prices", token, nil)
+	expectStatus(t, "read the history", rec.Code, http.StatusOK)
+	var prices []priceResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &prices); err != nil {
+		t.Fatal(err)
+	}
+	got := make([]any, len(prices))
+	for i, p := range prices {
+		got[i] = nil
+		if p.PriceCents != nil {
+			got[i] = *p.PriceCents
+		}
+		if p.ChangedBy != bobID {
+			t.Errorf("change %d by %s, want bob", i, p.ChangedBy)
+		}
+	}
+	if fmt.Sprint(got) != "[699 799 <nil> 0]" {
+		t.Errorf("history %v, want [699 799 <nil> 0]", got)
+	}
+
+	rec = doToken(t, h, http.MethodGet, product+"/prices", daveToken, nil)
+	expectStatus(t, "another user's product", rec.Code, http.StatusNotFound)
 }
