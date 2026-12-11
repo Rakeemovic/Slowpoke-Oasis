@@ -118,3 +118,85 @@ func TestPriceHistoryIsFixed(t *testing.T) {
 		t.Errorf("history rows after deleting the product: %d, err %v", left, err)
 	}
 }
+
+// C5: an article books to an active expense category of the ledger its scope
+// books into; a category archived later stays on the article.
+func TestArticleCategoryComesFromTheScopesLedger(t *testing.T) {
+	db, s := setup(t)
+	ctx := context.Background()
+	personal, household := Scope{UserID: "u1"}, Scope{HouseholdID: "h1"}
+	for _, q := range []string{
+		`INSERT INTO ledger (id, name, user_id, is_primary, created_at) VALUES ('l-main', 'Personal', 'u1', 1, '')`,
+		`INSERT INTO ledger (id, name, user_id, created_at) VALUES ('l-other', 'Savings', 'u1', '')`,
+		`INSERT INTO ledger (id, name, household_id, created_at) VALUES ('l-home', 'Flat', 'h1', '')`,
+		`INSERT INTO category (id, ledger_id, name) VALUES ('c-main', 'l-main', 'Groceries')`,
+		`INSERT INTO category (id, ledger_id, name) VALUES ('c-other', 'l-other', 'Groceries')`,
+		`INSERT INTO category (id, ledger_id, name) VALUES ('c-home', 'l-home', 'Groceries')`,
+		`INSERT INTO category (id, ledger_id, name, is_income) VALUES ('c-salary', 'l-main', 'Salary', 1)`,
+		`INSERT INTO category (id, ledger_id, name, archived) VALUES ('c-old', 'l-main', 'Old', 1)`,
+	} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatalf("seed %q: %v", q, err)
+		}
+	}
+
+	refused := []struct {
+		scope    Scope
+		category string
+		want     error
+	}{
+		{personal, "c-other", ErrInvalidCategory},  // not the primary ledger
+		{personal, "c-home", ErrInvalidCategory},   // another scope's ledger
+		{household, "c-main", ErrInvalidCategory},  // a member's personal ledger
+		{personal, "c-salary", ErrInvalidCategory}, // income
+		{personal, "nope", ErrInvalidCategory},
+		{personal, "c-old", ErrCategoryArchived},
+	}
+	for _, r := range refused {
+		_, _, err := s.CreateArticle(ctx, r.scope, alice, NewArticle{Name: "Rice", Dimension: "mass", CategoryID: r.category}, testNow)
+		if !errors.Is(err, r.want) {
+			t.Errorf("category %s in %+v: got %v, want %v", r.category, r.scope, err, r.want)
+		}
+	}
+
+	if _, _, err := s.CreateArticle(ctx, household, alice, NewArticle{Name: "Rice", Dimension: "mass", CategoryID: "c-home"}, testNow); err != nil {
+		t.Errorf("household category: %v", err)
+	}
+	id, _, err := s.CreateArticle(ctx, personal, alice, NewArticle{Name: "Rice", Dimension: "mass", CategoryID: "c-main"}, testNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	category := func() string {
+		a, err := s.Articles(ctx, personal)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return a[0].CategoryID
+	}
+	if got := category(); got != "c-main" {
+		t.Errorf("category = %q, want c-main", got)
+	}
+
+	// Archived later, the category stays while other fields change.
+	if _, err := db.Exec(`UPDATE category SET archived = 1 WHERE id = 'c-main'`); err != nil {
+		t.Fatal(err)
+	}
+	aisle := "pantry_goods"
+	if err := s.UpdateArticle(ctx, personal, alice, id, ArticlePatch{Aisle: &aisle}); err != nil {
+		t.Errorf("patch with an archived category kept: %v", err)
+	}
+	same := "c-main"
+	if err := s.UpdateArticle(ctx, personal, alice, id, ArticlePatch{CategoryID: &same}); err != nil {
+		t.Errorf("sending the unchanged category again: %v", err)
+	}
+	if got := category(); got != "c-main" {
+		t.Errorf("category = %q, want c-main kept", got)
+	}
+	none := ""
+	if err := s.UpdateArticle(ctx, personal, alice, id, ArticlePatch{CategoryID: &none}); err != nil {
+		t.Fatal(err)
+	}
+	if got := category(); got != "" {
+		t.Errorf("category = %q, want removed", got)
+	}
+}

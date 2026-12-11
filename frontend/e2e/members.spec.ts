@@ -23,12 +23,12 @@ test("members share a household, hand over ownership and leave", async ({ page: 
   // The member sees the household after a refresh and books into it.
   await memberPage.getByRole("button", { name: "Refresh" }).click();
   await openLedger(memberPage, "Oasis");
-  await book(memberPage, { kind: "Expense", amount: "25", category: "Snacks", newCategory: true });
+  await book(memberPage, { kind: "Expense", amount: "25", category: "Sweets", newCategory: true });
 
   // The owner sees who booked it. It is not theirs, so the row opens nothing.
   await backToOverview(ownerPage);
   await ownerPage.getByRole("button", { name: "Refresh" }).click();
-  await expect(ownerPage.getByText("Snacks")).toBeVisible();
+  await expect(ownerPage.getByText("Sweets")).toBeVisible();
   await expect(ownerPage.getByText(member, { exact: true })).toBeVisible();
 
   // Handing over ownership: the old owner stays as a plain member.

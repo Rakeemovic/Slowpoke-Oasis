@@ -30,6 +30,8 @@ var (
 	ErrArticleArchived      = errors.New("the article is archived; restore it first")
 	ErrProductArchived      = errors.New("the product is archived; restore it first")
 	ErrShopArchived         = errors.New("the shop is archived; restore it first")
+	ErrInvalidCategory      = errors.New("category must be an expense category of the ledger this scope books into")
+	ErrCategoryArchived     = errors.New("the category is archived; choose another one")
 	ErrNotCreator           = errors.New("in a household only the creator or the owner can remove or restore this")
 )
 
@@ -74,6 +76,7 @@ type Article struct {
 	Dimension  string
 	PieceGrams int
 	Aisle      string
+	CategoryID string
 	Archived   bool
 	CreatedBy  string
 	Products   []Product
@@ -98,6 +101,7 @@ type NewArticle struct {
 	Dimension  string
 	PieceGrams int
 	Aisle      string
+	CategoryID string
 	Product    *NewProduct
 }
 
@@ -109,13 +113,15 @@ type NewProduct struct {
 	ShopID        string
 }
 
-// ArticlePatch changes an article. Nil fields stay unchanged; PieceGrams 0
-// and an empty aisle remove them; Archived may only be false (restore).
+// ArticlePatch changes an article. Nil fields stay unchanged; PieceGrams 0,
+// an empty aisle and an empty category remove them; Archived may only be
+// false (restore).
 type ArticlePatch struct {
 	Name       *string
 	Dimension  *string
 	PieceGrams *int
 	Aisle      *string
+	CategoryID *string
 	Archived   *bool
 }
 
@@ -141,7 +147,7 @@ func (s *Store) Articles(ctx context.Context, sc Scope) ([]Article, error) {
 		cond, arg := sc.where()
 		rows, err := tx.QueryContext(ctx, `
 			SELECT id, name, dimension, coalesce(piece_grams, 0), coalesce(aisle, ''),
-			       archived_at IS NOT NULL, created_by
+			       coalesce(category_id, ''), archived_at IS NOT NULL, created_by
 			FROM article WHERE `+cond+`
 			ORDER BY archived_at IS NOT NULL, lower(name), id`, arg)
 		if err != nil {
@@ -150,7 +156,8 @@ func (s *Store) Articles(ctx context.Context, sc Scope) ([]Article, error) {
 		index := map[string]int{}
 		for rows.Next() {
 			a := Article{Products: []Product{}}
-			if err := rows.Scan(&a.ID, &a.Name, &a.Dimension, &a.PieceGrams, &a.Aisle, &a.Archived, &a.CreatedBy); err != nil {
+			if err := rows.Scan(&a.ID, &a.Name, &a.Dimension, &a.PieceGrams, &a.Aisle, &a.CategoryID,
+				&a.Archived, &a.CreatedBy); err != nil {
 				rows.Close()
 				return err
 			}
@@ -185,7 +192,7 @@ func (s *Store) Articles(ctx context.Context, sc Scope) ([]Article, error) {
 	return articles, err
 }
 
-// CreateArticle adds an article to a scope (rules C1-C4) and, if given, its
+// CreateArticle adds an article to a scope (rules C1-C5) and, if given, its
 // first product, which becomes the default (C8). It returns both IDs; the
 // product ID is empty without a product.
 func (s *Store) CreateArticle(ctx context.Context, sc Scope, a Actor, in NewArticle, now time.Time) (string, string, error) {
@@ -221,11 +228,16 @@ func (s *Store) CreateArticle(ctx context.Context, sc Scope, a Actor, in NewArti
 		if count >= maxArticles {
 			return ErrArticleLimit
 		}
+		if err := checkCategory(ctx, tx, sc, in.CategoryID); err != nil {
+			return err
+		}
 		if _, err := tx.ExecContext(ctx, `
-			INSERT INTO article (id, user_id, household_id, name, dimension, piece_grams, aisle, created_by, created_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			INSERT INTO article (id, user_id, household_id, name, dimension, piece_grams, aisle, category_id,
+			                     created_by, created_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			articleID, store.NullIfEmpty(sc.UserID), store.NullIfEmpty(sc.HouseholdID), name, in.Dimension,
-			nullIfZero(in.PieceGrams), store.NullIfEmpty(in.Aisle), a.UserID, store.Timestamp(now)); err != nil {
+			nullIfZero(in.PieceGrams), store.NullIfEmpty(in.Aisle), store.NullIfEmpty(in.CategoryID),
+			a.UserID, store.Timestamp(now)); err != nil {
 			return err
 		}
 		if in.Product == nil {
@@ -241,7 +253,7 @@ func (s *Store) CreateArticle(ctx context.Context, sc Scope, a Actor, in NewArti
 }
 
 // UpdateArticle renames an article, changes its dimension (only while nothing
-// uses it, C2), grams per piece or aisle, or restores it.
+// uses it, C2), grams per piece, aisle or category (C5), or restores it.
 func (s *Store) UpdateArticle(ctx context.Context, sc Scope, a Actor, articleID string, p ArticlePatch) error {
 	var name string
 	if p.Name != nil {
@@ -274,6 +286,14 @@ func (s *Store) UpdateArticle(ctx context.Context, sc Scope, a Actor, articleID 
 		if err := checkArticleFields(dimension, pieceGrams, aisle); err != nil {
 			return err
 		}
+		categoryID := current.CategoryID
+		if p.CategoryID != nil && *p.CategoryID != categoryID {
+			// Like a booking, the article keeps a category archived later (K8).
+			categoryID = *p.CategoryID
+			if err := checkCategory(ctx, tx, sc, categoryID); err != nil {
+				return err
+			}
+		}
 		if dimension != current.Dimension {
 			var used bool
 			if err := tx.QueryRowContext(ctx, `
@@ -296,10 +316,11 @@ func (s *Store) UpdateArticle(ctx context.Context, sc Scope, a Actor, articleID 
 			}
 		}
 		_, err = tx.ExecContext(ctx, `
-			UPDATE article SET dimension = ?, piece_grams = ?, aisle = ?,
+			UPDATE article SET dimension = ?, piece_grams = ?, aisle = ?, category_id = ?,
 			       archived_at = CASE WHEN ? THEN NULL ELSE archived_at END
 			WHERE id = ?`,
-			dimension, nullIfZero(pieceGrams), store.NullIfEmpty(aisle), p.Archived != nil, articleID)
+			dimension, nullIfZero(pieceGrams), store.NullIfEmpty(aisle), store.NullIfEmpty(categoryID),
+			p.Archived != nil, articleID)
 		return err
 	})
 }
@@ -548,14 +569,38 @@ func checkShop(ctx context.Context, tx *sql.Tx, sc Scope, shopID string) error {
 	return err
 }
 
+// checkCategory accepts no category or an active expense category of the
+// ledger the scope books into: a household's ledger (L5) or a user's primary
+// personal ledger (L6) (rule C5).
+func checkCategory(ctx context.Context, tx *sql.Tx, sc Scope, categoryID string) error {
+	if categoryID == "" {
+		return nil
+	}
+	cond, arg := sc.where()
+	var archived bool
+	err := tx.QueryRowContext(ctx, `
+		SELECT c.archived FROM category c
+		WHERE c.id = ? AND NOT c.is_income AND c.ledger_id = (
+		    SELECT id FROM ledger WHERE `+cond+` AND (household_id IS NOT NULL OR is_primary = 1))`,
+		categoryID, arg).Scan(&archived)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrInvalidCategory
+	}
+	if err == nil && archived {
+		return ErrCategoryArchived
+	}
+	return err
+}
+
 // articleRow reads an article of the scope without its products.
 func articleRow(ctx context.Context, tx *sql.Tx, sc Scope, articleID string) (Article, error) {
 	cond, arg := sc.where()
 	var a Article
 	err := tx.QueryRowContext(ctx, `
-		SELECT id, name, dimension, coalesce(piece_grams, 0), coalesce(aisle, ''), archived_at IS NOT NULL, created_by
+		SELECT id, name, dimension, coalesce(piece_grams, 0), coalesce(aisle, ''), coalesce(category_id, ''),
+		       archived_at IS NOT NULL, created_by
 		FROM article WHERE id = ? AND `+cond, articleID, arg).
-		Scan(&a.ID, &a.Name, &a.Dimension, &a.PieceGrams, &a.Aisle, &a.Archived, &a.CreatedBy)
+		Scan(&a.ID, &a.Name, &a.Dimension, &a.PieceGrams, &a.Aisle, &a.CategoryID, &a.Archived, &a.CreatedBy)
 	if errors.Is(err, sql.ErrNoRows) {
 		return a, ErrArticleNotFound
 	}

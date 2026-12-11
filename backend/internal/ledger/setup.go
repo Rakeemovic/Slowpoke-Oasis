@@ -75,7 +75,7 @@ type defaultCategory struct {
 
 // defaultCategories lets a new ledger book right away instead of starting
 // with an empty category list. Users rename, archive or delete what they do
-// not need. Migration 0012 holds a copy of the names for ledgers that existed
+// not need. Migrations 0012 and 0038 hold copies for ledgers that existed
 // before; a change here does not reach those ledgers.
 var defaultCategories = []defaultCategory{
 	{"Salary", true, "", false},
@@ -91,6 +91,9 @@ var defaultCategories = []defaultCategory{
 	{"Clothing", false, PurposeWant, false},
 	{"Subscriptions", false, PurposeWant, false},
 	{"Household", false, PurposeNeed, false},
+	{"Drugstore", false, PurposeNeed, false},
+	{"Pets", false, PurposeNeed, false},
+	{"Snacks", false, PurposeWant, false},
 	{fallbackExpenseName, false, "", true},
 }
 
