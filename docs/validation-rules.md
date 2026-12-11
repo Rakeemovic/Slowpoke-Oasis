@@ -181,7 +181,7 @@ Coins reward finished quests (issue #62); the XP they add up to make the level (
 | G10 | `POST /me/rewards/{reward}/redeem?date=` spends the price as a negative coin entry (reason `reward`), without a confirmation by anyone, as often as the balance allows; a price above the balance answers 409. It answers 201 with the redemption's `id` and the `balance` left. Redeeming never lowers XP, which only counts coins earned (G5). The entry keeps the reward's name, so a deleted reward stays in the history. | App |
 | G11 | `GET /me/redemptions?date=` lists the latest 10 redemptions, newest first, with `name`, `price`, `redeemed_on` and `can_undo`. `DELETE /me/redemptions/{redemption}?date=` takes one back and returns its coins, only on the day it was redeemed (the app's date); later answers 409. | App |
 
-## Shopping lists (`shopping_list`)
+## Shopping lists and items (`shopping_list`, `shopping_item`)
 
 The base of the shopping module (issue #132). Lists, and later articles, shops and recipes, belong to a scope: a user or a household.
 
@@ -194,7 +194,17 @@ The base of the shopping module (issue #132). Lists, and later articles, shops a
 | S5 | A list name has 1 to 50 characters after trimming and is unique among the active lists of a scope, ignoring case (409). A scope has at most 20 active lists (409); restoring an archived list counts against the limit and the name check. An archived list frees its name; its items stay readable, but adding, changing and removing them answers 409. | DB, App |
 | S6 | Every scope has exactly one default list. It is created on the first read or create, named "Shopping", and can be renamed. `PATCH … {"is_default": true}` moves the default to another active list; `false` answers 400. The default list cannot be archived (409). | DB, App |
 | S7 | An item is either an article or a free text, never both (CHECK). Free text has 1 to 100 characters after trimming and may have a quantity note of at most 30 characters (empty removes it) and an aisle from the fixed list in walking order: `produce`, `bakery`, `dairy`, `meat_fish`, `pantry_goods`, `snacks`, `drinks`, `frozen`, `drugstore`, `household`, `pets`, `other` (400 otherwise). A list holds at most 300 items (409); bought items leave their list, so every item counts. Items live under `…/shopping-lists/{list}/items`; removing one deletes it for good. Article items: S8–S10, S12 (catalog). | DB, API |
-| S11 | An item is `open` (new items), `in_cart` or `unavailable`, set with `PATCH … {"state": …}`. `in_cart` stores the member in `in_cart_by`; an item in another member's cart answers 409, any member may set it back to `open` or to `unavailable`. Until shopping trips exist, `in_cart` needs no open trip. A member who leaves the household (or deletes the account) hands their items in its lists to the placeholder `former-member`; items in their cart go back to `open` (trigger). | DB, API |
+| S11 | An item is `open` (new items), `in_cart` or `unavailable`, set with `PATCH … {"state": …}`. `in_cart` stores the member in `in_cart_by`; an item in another member's cart answers 409, any member may set it back to `open` or to `unavailable`. Only a member who shops the item's list in an open trip (B1) may set `in_cart` (409 otherwise); `unavailable` needs no trip. A member who leaves the household (or deletes the account) hands their items in its lists to the placeholder `former-member`; items in their cart go back to `open` (trigger). | DB, API |
+
+## Shopping trips (`shopping_trip`)
+
+A shopping trip is one visit to a shop by one person, covering one or more lists (issue #134). Finishing a trip and booking follow in #143/#144.
+
+| ID | Rule | Enforced by |
+|---|---|---|
+| B1 | `POST /me/shopping-trip {"list_ids": [...]}` starts a trip with at least one list (400) the user can use: their own or one of their households' lists (404 otherwise, like S1), none archived (409); repeated IDs count once. A user has at most one open trip (409, unique partial index); it does not expire and is read with `GET /me/shopping-trip` (404 without one). Several members may shop the same list at once; `in_cart_by` decides whose items are whose (S11). A member who leaves a household drops its lists from their open trip (trigger). | DB, API |
+| B2 | Items the shopper adds to a list of their open trip are marked `added_during_trip` (later suggested as ⚡ spontaneous). Items other members add are not marked. | API |
+| B3 | `DELETE /me/shopping-trip` cancels the open trip: the shopper's `in_cart` items on its lists go back to `open`, items they added during the trip lose the mark, the trip is deleted and nothing is booked. | API |
 
 ## Permissions
 

@@ -93,6 +93,8 @@ type shoppingItemResponse struct {
 	State        string  `json:"state"`
 	InCartBy     *string `json:"in_cart_by"`
 	AddedBy      string  `json:"added_by"`
+	// AddedDuringTrip is true for items their author added while shopping (B2).
+	AddedDuringTrip bool `json:"added_during_trip"`
 }
 
 // GET .../shopping-lists/{list}/items
@@ -111,6 +113,7 @@ func (s *Server) listShoppingItems(w http.ResponseWriter, r *http.Request) {
 		out[i] = shoppingItemResponse{
 			ID: it.ID, FreeText: it.FreeText, QuantityNote: nullIfEmpty(it.QuantityNote),
 			Aisle: nullIfEmpty(it.Aisle), State: it.State, InCartBy: nullIfEmpty(it.InCartBy), AddedBy: it.AddedBy,
+			AddedDuringTrip: it.AddedDuringTrip,
 		}
 	}
 	writeJSON(w, http.StatusOK, out)
@@ -165,4 +168,66 @@ func (s *Server) deleteShoppingItem(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	noContentOrFail(w, s.shopping.DeleteItem(r.Context(), scope, r.PathValue("list"), r.PathValue("item")))
+}
+
+// shoppingTripResponse is the user's open shopping trip.
+type shoppingTripResponse struct {
+	ID        string                     `json:"id"`
+	StartedAt string                     `json:"started_at"`
+	Lists     []shoppingTripListResponse `json:"lists"`
+}
+
+// shoppingTripListResponse is a list of the trip; HouseholdID is null for a
+// personal list.
+type shoppingTripListResponse struct {
+	ID          string  `json:"id"`
+	Name        string  `json:"name"`
+	HouseholdID *string `json:"household_id"`
+}
+
+// POST /me/shopping-trip
+func (s *Server) startShoppingTrip(w http.ResponseWriter, r *http.Request) {
+	userID, ok := s.requireUser(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		ListIDs []string `json:"list_ids"`
+	}
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	id, err := s.shopping.StartTrip(r.Context(), userID, req.ListIDs, s.now())
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]string{"id": id})
+}
+
+// GET /me/shopping-trip
+func (s *Server) getShoppingTrip(w http.ResponseWriter, r *http.Request) {
+	userID, ok := s.requireUser(w, r)
+	if !ok {
+		return
+	}
+	trip, err := s.shopping.OpenTrip(r.Context(), userID)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	out := shoppingTripResponse{ID: trip.ID, StartedAt: trip.StartedAt, Lists: make([]shoppingTripListResponse, len(trip.Lists))}
+	for i, l := range trip.Lists {
+		out.Lists[i] = shoppingTripListResponse{ID: l.ID, Name: l.Name, HouseholdID: nullIfEmpty(l.HouseholdID)}
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// DELETE /me/shopping-trip
+func (s *Server) cancelShoppingTrip(w http.ResponseWriter, r *http.Request) {
+	userID, ok := s.requireUser(w, r)
+	if !ok {
+		return
+	}
+	noContentOrFail(w, s.shopping.CancelTrip(r.Context(), userID))
 }

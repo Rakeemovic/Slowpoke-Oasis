@@ -116,11 +116,18 @@ func TestShoppingItemCart(t *testing.T) {
 	rec = doToken(t, h, http.MethodPost, "/households/"+householdID+"/members", bobToken, map[string]any{"username": "carol"})
 	expectStatus(t, "add carol", rec.Code, http.StatusNoContent)
 	lists := "/households/" + householdID + "/shopping-lists"
-	base := lists + "/" + shoppingLists(t, h, lists, bobToken)[0].ID + "/items"
+	listID := shoppingLists(t, h, lists, bobToken)[0].ID
+	base := lists + "/" + listID + "/items"
 
 	breadID := addShoppingItem(t, h, base, carolToken, map[string]any{"free_text": "Bread"})
 	eggsID := addShoppingItem(t, h, base, carolToken, map[string]any{"free_text": "Eggs"})
 
+	rec = doToken(t, h, http.MethodPatch, base+"/"+breadID, bobToken, map[string]any{"state": "in_cart"})
+	expectStatus(t, "in the cart without a trip", rec.Code, http.StatusConflict)
+	rec = doToken(t, h, http.MethodPatch, base+"/"+breadID, bobToken, map[string]any{"state": "unavailable"})
+	expectStatus(t, "unavailable without a trip", rec.Code, http.StatusNoContent)
+	startTrip(t, h, bobToken, listID)
+	startTrip(t, h, carolToken, listID)
 	rec = doToken(t, h, http.MethodPatch, base+"/"+breadID, bobToken, map[string]any{"state": "in_cart"})
 	expectStatus(t, "bob takes the bread", rec.Code, http.StatusNoContent)
 	rec = doToken(t, h, http.MethodPatch, base+"/"+breadID, carolToken, map[string]any{"state": "in_cart"})

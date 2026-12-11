@@ -22,6 +22,7 @@ var (
 	ErrItemLimit           = errors.New("a shopping list holds at most 300 items")
 	ErrListArchived        = errors.New("the shopping list is archived; restore it to change its items")
 	ErrItemInOtherCart     = errors.New("the item is already in another member's cart")
+	ErrNotShoppingList     = errors.New("items go into the cart only while shopping their list; start a shopping trip with it first")
 )
 
 // maxItemsPerList keeps a list manageable (rule S7). Bought items leave their
@@ -51,6 +52,9 @@ type Item struct {
 	State        string
 	InCartBy     string
 	AddedBy      string
+	// AddedDuringTrip marks items their author added while shopping the list
+	// (rule B2).
+	AddedDuringTrip bool
 }
 
 // NewItem is a free-text item to add (rule S7).
@@ -78,7 +82,7 @@ func (s *Store) Items(ctx context.Context, sc Scope, listID string) ([]Item, err
 		}
 		rows, err := tx.QueryContext(ctx, `
 			SELECT id, coalesce(free_text, ''), coalesce(quantity_note, ''), coalesce(aisle, ''),
-			       state, coalesce(in_cart_by, ''), added_by
+			       state, coalesce(in_cart_by, ''), added_by, added_during_trip
 			FROM shopping_item WHERE list_id = ?
 			ORDER BY created_at, rowid`, listID)
 		if err != nil {
@@ -88,7 +92,7 @@ func (s *Store) Items(ctx context.Context, sc Scope, listID string) ([]Item, err
 		for rows.Next() {
 			var it Item
 			if err := rows.Scan(&it.ID, &it.FreeText, &it.QuantityNote, &it.Aisle,
-				&it.State, &it.InCartBy, &it.AddedBy); err != nil {
+				&it.State, &it.InCartBy, &it.AddedBy, &it.AddedDuringTrip); err != nil {
 				return err
 			}
 			items = append(items, it)
@@ -99,7 +103,8 @@ func (s *Store) Items(ctx context.Context, sc Scope, listID string) ([]Item, err
 }
 
 // CreateItem adds a free-text item to an active list (rule S7) and returns its
-// ID. The item starts open.
+// ID. The item starts open; added during the user's trip with this list, it
+// is marked (rule B2).
 func (s *Store) CreateItem(ctx context.Context, sc Scope, listID, userID string, in NewItem, now time.Time) (string, error) {
 	text, err := cleanItemText(in.FreeText)
 	if err != nil {
@@ -125,10 +130,16 @@ func (s *Store) CreateItem(ctx context.Context, sc Scope, listID, userID string,
 		if count >= maxItemsPerList {
 			return ErrItemLimit
 		}
-		_, err := tx.ExecContext(ctx, `
-			INSERT INTO shopping_item (id, list_id, free_text, quantity_note, aisle, added_by, created_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?)`,
-			id, listID, text, store.NullIfEmpty(note), store.NullIfEmpty(in.Aisle), userID, store.Timestamp(now))
+		duringTrip, err := onTrip(ctx, tx, userID, listID)
+		if err != nil {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, `
+			INSERT INTO shopping_item (id, list_id, free_text, quantity_note, aisle, added_by,
+			                           added_during_trip, created_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+			id, listID, text, store.NullIfEmpty(note), store.NullIfEmpty(in.Aisle), userID,
+			duringTrip, store.Timestamp(now))
 		return err
 	})
 	return id, err
@@ -136,7 +147,8 @@ func (s *Store) CreateItem(ctx context.Context, sc Scope, listID, userID string,
 
 // UpdateItem changes the text, quantity note, aisle or state of an item on an
 // active list. Any member may set an item back to open or unavailable; an
-// item in another member's cart stays there until then (rule S11).
+// item in another member's cart stays there until then. Only a member
+// shopping the list in an open trip puts items into the cart (rule S11).
 func (s *Store) UpdateItem(ctx context.Context, sc Scope, listID, itemID, userID string, p ItemPatch) error {
 	var text, note string
 	var err error
@@ -195,12 +207,17 @@ func (s *Store) UpdateItem(ctx context.Context, sc Scope, listID, itemID, userID
 			}
 		}
 		if p.State != nil {
-			// shortcut: in_cart is allowed without a shopping trip until the trip
-			// exists (#134), which then requires the user's open trip.
 			var cartOwner any
 			if *p.State == StateInCart {
 				if inCartBy != "" && inCartBy != userID {
 					return ErrItemInOtherCart
+				}
+				shopping, err := onTrip(ctx, tx, userID, listID)
+				if err != nil {
+					return err
+				}
+				if !shopping {
+					return ErrNotShoppingList
 				}
 				cartOwner = userID
 			}

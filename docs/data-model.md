@@ -95,6 +95,8 @@ A pot groups planned amounts and collects transactions.
 ### Shopping
 - `shopping_list`: id, user_id or household_id (exactly one), name (1–50), is_default, archived_at, created_at. A shopping list of a user or a household (rules S1–S6). Names are unique per scope among active lists, ignoring case; one default list per scope (unique partial indexes). Removed with its user or household (`ON DELETE CASCADE`). A list's preferred shop (`shop_id`) comes with the shop table.
 - `shopping_item`: id, list_id, article_id or free_text (exactly one), quantity_note (≤ 30, free text only), aisle (fixed list), amount_needed, packages (1–99), product_id, state (`open`/`in_cart`/`unavailable`), in_cart_by (set exactly when `in_cart`), price_override_cents, added_during_trip, added_by, created_at. An item on a shopping list (rules S7, S11). Removed with its list. The article, amount, product, price and trip columns stay empty until the catalog and shopping trips arrive; article_id and product_id then get composite foreign keys (S3). A trigger on `household_member` hands a leaving member's items to `former-member` and empties their cart.
+- `shopping_trip`: id, user_id, started_at, finished_at, paid_from (`household_pot`/`personal`), split_receipts, reconciled. One shopping trip of a user (rules B1–B3); at most one open trip (`finished_at` null) per user (unique partial index). The last three columns are set when a trip is finished. A cancelled trip is deleted. Removed with its user.
+- `shopping_trip_list`: trip_id, list_id. The lists a trip covers. Removed with the trip or the list; a trigger on `household_member` removes a leaving member's household lists from their open trip.
 
 ## Calculations
 
