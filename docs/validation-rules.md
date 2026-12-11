@@ -236,6 +236,8 @@ A shopping trip is one visit to a shop by one person, covering one or more lists
 |----|------|-------------|
 | O1 | Amounts are stored as integers in the article's base unit: grams (`mass`), milliliters (`volume`) or pieces (`count`). Item amounts may be given with a `unit`: `g`, `kg` (×1000), `ml`, `l` (×1000), `tbsp` (15 ml), `tsp` (5 ml) or `pc`; without one the amount is in the base unit. | API |
 | O2 | The unit must fit the article's dimension (400). Only pieces and grams convert into each other, through the article's `piece_grams` (400 without it); grams into pieces round up. | API |
+| O5 | For an item without manual packages and product (S8), the estimate buys the cheapest combination of eligible packages (O4) that covers the need, at least one package. Ties go to the smaller rest, then to fewer packages. Products without a price count only if none has a price; then the smallest rest wins. A plan has at most 99 packages; if that does not cover the need, it buys 99 of the largest package. | API |
+| O6 | The rest of an item is the amount bought minus the need; it is returned per item and stored nowhere. | API |
 
 ## Permissions
 
