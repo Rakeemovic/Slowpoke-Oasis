@@ -143,6 +143,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /me/shopping-trip", s.startShoppingTrip)
 	mux.HandleFunc("GET /me/shopping-trip", s.getShoppingTrip)
 	mux.HandleFunc("DELETE /me/shopping-trip", s.cancelShoppingTrip)
+	mux.HandleFunc("GET /me/shopping-trip/cart", s.shoppingCart)
 	mux.HandleFunc("POST /me/shopping-trip/preview", s.previewCheckout)
 	mux.HandleFunc("POST /me/shopping-trip/finish", s.finishShoppingTrip)
 

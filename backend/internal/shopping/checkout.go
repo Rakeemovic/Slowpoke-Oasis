@@ -152,9 +152,86 @@ func (s *Store) PreviewCheckout(ctx context.Context, userID string, in CheckoutI
 	return out, err
 }
 
+// Cart lists the in-cart items of the user's open trip with their defaults,
+// before any correction and without requiring a price or category (B4), so
+// the app can compute the checkout while the shopper corrects it.
+func (s *Store) Cart(ctx context.Context, userID string) ([]CheckoutItem, error) {
+	var items []CheckoutItem
+	err := store.InTx(ctx, s.db, func(tx *sql.Tx) error {
+		var err error
+		items, err = cartItems(ctx, tx, userID)
+		return err
+	})
+	return items, err
+}
+
+// Name is the item's free text or its article's name.
+func (it CheckoutItem) Name() string { return it.name }
+
+// ArticleID is empty for a free-text item.
+func (it CheckoutItem) ArticleID() string { return it.articleID }
+
+// OneProduct says whether all packages bought are of one product, the
+// condition for a price from now on (B7).
+func (it CheckoutItem) OneProduct() bool { return len(it.plan.Lines) == 1 }
+
 // checkoutItems loads the in-cart items of the user's open trip with their
 // estimate and applies the corrections (B4).
 func checkoutItems(ctx context.Context, tx *sql.Tx, userID string, corrections []ItemCorrection) ([]CheckoutItem, error) {
+	items, err := cartItems(ctx, tx, userID)
+	if err != nil {
+		return nil, err
+	}
+	byID := map[string]int{}
+	for i, it := range items {
+		byID[it.ItemID] = i
+	}
+
+	for _, c := range corrections {
+		i, ok := byID[c.ItemID]
+		if !ok {
+			return nil, ErrNotInCheckout
+		}
+		if c.PaidCents != nil {
+			if *c.PaidCents < 1 || *c.PaidCents > maxCheckoutCents {
+				return nil, ErrInvalidPaid
+			}
+			items[i].PaidCents = *c.PaidCents
+		}
+		if c.CategoryID != "" {
+			if err := checkLedgerCategory(ctx, tx, items[i].LedgerID, c.CategoryID); err != nil {
+				return nil, err
+			}
+			items[i].CategoryID = c.CategoryID
+		}
+		if c.Spontaneous != nil {
+			items[i].Spontaneous = *c.Spontaneous
+		}
+		if c.PriceFromNowOn && !items[i].OneProduct() {
+			return nil, ErrPriceNotOneProduct
+		}
+		if c.AddToCatalog && items[i].articleID != "" {
+			return nil, ErrCatalogOnlyText
+		}
+		items[i].priceFromNowOn, items[i].addToCatalog = c.PriceFromNowOn, c.AddToCatalog
+	}
+	for _, it := range items {
+		if it.PaidCents < 1 {
+			return nil, ErrItemNeedsPrice
+		}
+		if it.PaidCents > maxCheckoutCents {
+			return nil, ErrInvalidPaid
+		}
+		if it.CategoryID == "" {
+			return nil, ErrItemNeedsCategory
+		}
+	}
+	return items, nil
+}
+
+// cartItems loads the in-cart items of the user's open trip with their
+// estimate, their article's active category and the during-trip mark.
+func cartItems(ctx context.Context, tx *sql.Tx, userID string) ([]CheckoutItem, error) {
 	tripID, err := openTripID(ctx, tx, userID)
 	if err != nil {
 		return nil, err
@@ -203,7 +280,6 @@ func checkoutItems(ctx context.Context, tx *sql.Tx, userID string, corrections [
 	}
 
 	products := map[string]map[string][]catalogProduct{}
-	byID := map[string]int{}
 	items := make([]CheckoutItem, len(all))
 	for i, it := range all {
 		if it.articleID != "" {
@@ -221,47 +297,6 @@ func checkoutItems(ctx context.Context, tx *sql.Tx, userID string, corrections [
 			it.PaidCents = *it.EstimateCents
 		}
 		items[i] = it.CheckoutItem
-		byID[it.ItemID] = i
-	}
-
-	for _, c := range corrections {
-		i, ok := byID[c.ItemID]
-		if !ok {
-			return nil, ErrNotInCheckout
-		}
-		if c.PaidCents != nil {
-			if *c.PaidCents < 1 || *c.PaidCents > maxCheckoutCents {
-				return nil, ErrInvalidPaid
-			}
-			items[i].PaidCents = *c.PaidCents
-		}
-		if c.CategoryID != "" {
-			if err := checkLedgerCategory(ctx, tx, items[i].LedgerID, c.CategoryID); err != nil {
-				return nil, err
-			}
-			items[i].CategoryID = c.CategoryID
-		}
-		if c.Spontaneous != nil {
-			items[i].Spontaneous = *c.Spontaneous
-		}
-		if c.PriceFromNowOn && len(items[i].plan.Lines) != 1 {
-			return nil, ErrPriceNotOneProduct
-		}
-		if c.AddToCatalog && items[i].articleID != "" {
-			return nil, ErrCatalogOnlyText
-		}
-		items[i].priceFromNowOn, items[i].addToCatalog = c.PriceFromNowOn, c.AddToCatalog
-	}
-	for _, it := range items {
-		if it.PaidCents < 1 {
-			return nil, ErrItemNeedsPrice
-		}
-		if it.PaidCents > maxCheckoutCents {
-			return nil, ErrInvalidPaid
-		}
-		if it.CategoryID == "" {
-			return nil, ErrItemNeedsCategory
-		}
 	}
 	return items, nil
 }

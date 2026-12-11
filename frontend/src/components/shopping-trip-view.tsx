@@ -1,3 +1,4 @@
+import { router } from "expo-router";
 import { Check, PackageX, Undo2 } from "lucide-react-native";
 import { useCallback, useState } from "react";
 import { Pressable, View } from "react-native";
@@ -62,6 +63,11 @@ export function ShoppingTripView({
           {loading && <Skeleton className="h-40 rounded-2xl" />}
           <ErrorMessage message={error} onRetry={reload} />
         </>
+      )}
+      {data?.[0].some((i) => i.state === "in_cart" && i.in_cart_by === data[1].user_id) && (
+        <Button onPress={() => router.push("/shopping/checkout")}>
+          <Text>Finish shopping</Text>
+        </Button>
       )}
       <CancelTrip onCancelled={onEnded} />
     </>

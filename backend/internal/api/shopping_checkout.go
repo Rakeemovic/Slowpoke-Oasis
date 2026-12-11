@@ -87,6 +87,42 @@ type checkoutBookingResponse struct {
 	AmountCents     int64  `json:"amount_cents"`
 }
 
+// cartItemResponse is an in-cart item before corrections; category and
+// estimate may be missing (B4).
+type cartItemResponse struct {
+	ItemID        string  `json:"item_id"`
+	ListID        string  `json:"list_id"`
+	LedgerID      string  `json:"ledger_id"`
+	Name          string  `json:"name"`
+	ArticleID     *string `json:"article_id"`
+	CategoryID    *string `json:"category_id"`
+	Spontaneous   bool    `json:"spontaneous"`
+	EstimateCents *int64  `json:"estimate_cents"`
+	OneProduct    bool    `json:"one_product"`
+}
+
+// GET /me/shopping-trip/cart
+func (s *Server) shoppingCart(w http.ResponseWriter, r *http.Request) {
+	userID, ok := s.requireUser(w, r)
+	if !ok {
+		return
+	}
+	items, err := s.shopping.Cart(r.Context(), userID)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	out := make([]cartItemResponse, len(items))
+	for i, it := range items {
+		out[i] = cartItemResponse{
+			ItemID: it.ItemID, ListID: it.ListID, LedgerID: it.LedgerID, Name: it.Name(),
+			ArticleID: nullIfEmpty(it.ArticleID()), CategoryID: nullIfEmpty(it.CategoryID),
+			Spontaneous: it.Spontaneous, EstimateCents: it.EstimateCents, OneProduct: it.OneProduct(),
+		}
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
 // POST /me/shopping-trip/preview
 func (s *Server) previewCheckout(w http.ResponseWriter, r *http.Request) {
 	userID, ok := s.requireUser(w, r)
