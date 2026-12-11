@@ -230,6 +230,13 @@ A shopping trip is one visit to a shop by one person, covering one or more lists
 | B2 | Items the shopper adds to a list of their open trip are marked `added_during_trip` (later suggested as ⚡ spontaneous). Items other members add are not marked. | API |
 | B3 | `DELETE /me/shopping-trip` cancels the open trip: the shopper's `in_cart` items on its lists go back to `open`, items they added during the trip lose the mark, the trip is deleted and nothing is booked. | API |
 
+## Need and estimates
+
+| ID | Rule | Enforced by |
+|----|------|-------------|
+| O1 | Amounts are stored as integers in the article's base unit: grams (`mass`), milliliters (`volume`) or pieces (`count`). Item amounts may be given with a `unit`: `g`, `kg` (×1000), `ml`, `l` (×1000), `tbsp` (15 ml), `tsp` (5 ml) or `pc`; without one the amount is in the base unit. | API |
+| O2 | The unit must fit the article's dimension (400). Only pieces and grams convert into each other, through the article's `piece_grams` (400 without it); grams into pieces round up. | API |
+
 ## Permissions
 
 Every member of a household may read its ledger and book in it. Changing an existing transaction is restricted. In a household the owner is the household owner; a personal ledger is always owned by its user.

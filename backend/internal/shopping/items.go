@@ -92,6 +92,7 @@ type ItemPatch struct {
 	Aisle        *string
 	State        *string
 	Amount       *int64
+	Unit         string // of Amount; empty = the article's base unit (rule O1)
 	Packages     *int
 	ProductID    *string
 }
@@ -213,7 +214,7 @@ func (s *Store) UpdateItem(ctx context.Context, sc Scope, listID, itemID, userID
 	if p.State != nil && !slices.Contains([]string{StateOpen, StateInCart, StateUnavailable}, *p.State) {
 		return ErrInvalidItemState
 	}
-	if err := checkItemAmounts(p.Amount, p.Packages); err != nil {
+	if err := checkItemAmounts(nil, p.Packages); err != nil {
 		return err
 	}
 	return store.InTx(ctx, s.db, func(tx *sql.Tx) error {
@@ -237,7 +238,7 @@ func (s *Store) UpdateItem(ctx context.Context, sc Scope, listID, itemID, userID
 		if !isArticle && (p.Amount != nil || p.Packages != nil || p.ProductID != nil) {
 			return ErrNotArticleItem
 		}
-		if err := patchArticleItem(ctx, tx, itemID, articleID, p); err != nil {
+		if err := patchArticleItem(ctx, tx, sc, itemID, articleID, p); err != nil {
 			return err
 		}
 

@@ -239,3 +239,37 @@ func TestCopyArticleIntoAnotherCatalog(t *testing.T) {
 		t.Errorf("copy into its own catalog: %v", err)
 	}
 }
+
+// O1, O2: input units convert into the base unit; only pieces and grams
+// convert into each other, through the grams per piece, rounding up.
+func TestToBase(t *testing.T) {
+	flour := Article{Dimension: "mass"}
+	eggs := Article{Dimension: "count", PieceGrams: 60}
+	onions := Article{Dimension: "mass", PieceGrams: 150}
+	oil := Article{Dimension: "volume"}
+	for _, c := range []struct {
+		amount  int64
+		unit    string
+		article Article
+		want    int64
+		err     error
+	}{
+		{500, "", flour, 500, nil},
+		{2, "kg", flour, 2000, nil},
+		{3, "tbsp", oil, 45, nil},
+		{2, "tsp", oil, 10, nil},
+		{1, "l", oil, 1000, nil},
+		{2, "pc", onions, 300, nil},
+		{130, "g", eggs, 3, nil}, // 130 g of 60 g eggs: round up to 3
+		{6, "pc", eggs, 6, nil},
+		{2, "pc", flour, 0, ErrNoPieceGrams},
+		{1, "l", flour, 0, ErrInvalidUnit},
+		{1, "cup", flour, 0, ErrInvalidUnit},
+		{-1, "kg", flour, 0, ErrInvalidAmount},
+	} {
+		got, err := toBase(c.amount, c.unit, c.article)
+		if got != c.want || !errors.Is(err, c.err) {
+			t.Errorf("%d %s of %+v: got %d, %v; want %d, %v", c.amount, c.unit, c.article, got, err, c.want, c.err)
+		}
+	}
+}
