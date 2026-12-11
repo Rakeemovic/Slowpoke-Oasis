@@ -94,6 +94,7 @@ A pot groups planned amounts and collects transactions.
 
 ### Shopping
 - `shopping_list`: id, user_id or household_id (exactly one), name (1–50), is_default, archived_at, created_at. A shopping list of a user or a household (rules S1–S6). Names are unique per scope among active lists, ignoring case; one default list per scope (unique partial indexes). Removed with its user or household (`ON DELETE CASCADE`). A list's preferred shop (`shop_id`) comes with the shop table.
+- `shopping_item`: id, list_id, article_id or free_text (exactly one), quantity_note (≤ 30, free text only), aisle (fixed list), amount_needed, packages (1–99), product_id, state (`open`/`in_cart`/`unavailable`), in_cart_by (set exactly when `in_cart`), price_override_cents, added_during_trip, added_by, created_at. An item on a shopping list (rules S7, S11). Removed with its list. The article, amount, product, price and trip columns stay empty until the catalog and shopping trips arrive; article_id and product_id then get composite foreign keys (S3). A trigger on `household_member` hands a leaving member's items to `former-member` and empties their cart.
 
 ## Calculations
 

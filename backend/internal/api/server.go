@@ -114,11 +114,15 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("DELETE /households/{household}/members/{user}", s.removeHouseholdMember)
 	mux.HandleFunc("PUT /households/{household}/owner/{user}", s.transferHouseholdOwnership)
 
-	// Shopping lists, personal or of a household (rules S1-S6).
+	// Shopping lists and their items, personal or of a household (rules S1-S11).
 	for _, prefix := range []string{"/me", "/households/{household}"} {
 		mux.HandleFunc("GET "+prefix+"/shopping-lists", s.listShoppingLists)
 		mux.HandleFunc("POST "+prefix+"/shopping-lists", s.createShoppingList)
 		mux.HandleFunc("PATCH "+prefix+"/shopping-lists/{list}", s.updateShoppingList)
+		mux.HandleFunc("GET "+prefix+"/shopping-lists/{list}/items", s.listShoppingItems)
+		mux.HandleFunc("POST "+prefix+"/shopping-lists/{list}/items", s.createShoppingItem)
+		mux.HandleFunc("PATCH "+prefix+"/shopping-lists/{list}/items/{item}", s.updateShoppingItem)
+		mux.HandleFunc("DELETE "+prefix+"/shopping-lists/{list}/items/{item}", s.deleteShoppingItem)
 	}
 
 	// Ledgers and categories
