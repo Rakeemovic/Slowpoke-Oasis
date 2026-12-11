@@ -52,7 +52,7 @@ func TestShoppingItemRules(t *testing.T) {
 	}
 
 	items := shoppingItems(t, h, base, token)
-	if len(items) != 1 || items[0].FreeText != "Milk" || *items[0].QuantityNote != "2 l" ||
+	if len(items) != 1 || *items[0].FreeText != "Milk" || *items[0].QuantityNote != "2 l" ||
 		*items[0].Aisle != "dairy" || items[0].State != "open" || items[0].AddedBy != bobID {
 		t.Fatalf("items: %+v, want open Milk (2 l, dairy) by bob", items)
 	}
@@ -63,7 +63,7 @@ func TestShoppingItemRules(t *testing.T) {
 	rec = doToken(t, h, http.MethodPatch, base+"/"+milkID, token, map[string]any{"state": "bought"})
 	expectStatus(t, "unknown state", rec.Code, http.StatusBadRequest)
 	items = shoppingItems(t, h, base, token)
-	if items[0].FreeText != "Oat milk" || items[0].QuantityNote != nil || items[0].Aisle != nil {
+	if *items[0].FreeText != "Oat milk" || items[0].QuantityNote != nil || items[0].Aisle != nil {
 		t.Errorf("after the edit: %+v, want Oat milk without note and aisle", items[0])
 	}
 
@@ -161,4 +161,47 @@ func TestShoppingItemCart(t *testing.T) {
 	addShoppingItem(t, h, base, bobToken, map[string]any{"free_text": "Tea"})
 	rec = doToken(t, h, http.MethodDelete, "/auth/account", bobToken, map[string]any{"password": "correct horse battery"})
 	expectStatus(t, "bob deletes his account", rec.Code, http.StatusNoContent)
+}
+
+// S8, S9, S12: article items over the API, moved into the personal list and
+// copied into the personal catalog; another household answers 404.
+func TestShoppingArticleItemsMoveAndCopy(t *testing.T) {
+	h := newTestHandler(t)
+	_, token := register(t, h, "bob")
+	_, otherToken := register(t, h, "dave")
+	household := func(token string) string {
+		rec := doToken(t, h, http.MethodPost, "/households", token, map[string]any{"name": "Flat"})
+		return decodeID(t, rec.Body.Bytes())
+	}
+	home, otherHousehold := "/households/"+household(token), household(otherToken)
+	shared := shoppingLists(t, h, home+"/shopping-lists", token)[0].ID
+	mine := shoppingLists(t, h, "/me/shopping-lists", token)[0].ID
+
+	rice := createArticle(t, h, home+"/articles", token, map[string]any{"name": "Rice", "dimension": "mass"})
+	base := home + "/shopping-lists/" + shared + "/items"
+	item := addShoppingItem(t, h, base, token, map[string]any{"article_id": rice, "amount": 300})
+	rec := doToken(t, h, http.MethodPost, base, token, map[string]any{"article_id": rice, "amount": 200})
+	expectStatus(t, "add again", rec.Code, http.StatusOK)
+	rec = doToken(t, h, http.MethodPost, base, token, map[string]any{"article_id": rice, "free_text": "Rice"})
+	expectStatus(t, "article with text", rec.Code, http.StatusBadRequest)
+	items := shoppingItems(t, h, base, token)
+	if len(items) != 1 || items[0].FreeText != nil || *items[0].AmountNeeded != 500 || len(items[0].Sources) != 1 {
+		t.Fatalf("items: %+v, want rice with 500 g", items)
+	}
+
+	move := base + "/" + item + "/move"
+	rec = doToken(t, h, http.MethodPost, move, token, map[string]any{"household_id": otherHousehold, "list_id": mine})
+	expectStatus(t, "move into another household", rec.Code, http.StatusNotFound)
+	rec = doToken(t, h, http.MethodPost, move, token, map[string]any{"list_id": mine})
+	expectStatus(t, "move", rec.Code, http.StatusOK)
+	if moved := shoppingItems(t, h, "/me/shopping-lists/"+mine+"/items", token); len(moved) != 1 || *moved[0].AmountNeeded != 500 {
+		t.Errorf("personal list: %+v", moved)
+	}
+
+	copyURL := home + "/articles/" + rice + "/copy"
+	rec = doToken(t, h, http.MethodPost, copyURL, token, map[string]any{})
+	expectStatus(t, "copy to an existing name", rec.Code, http.StatusOK)
+	tea := createArticle(t, h, home+"/articles", token, map[string]any{"name": "Tea", "dimension": "count"})
+	rec = doToken(t, h, http.MethodPost, home+"/articles/"+tea+"/copy", token, map[string]any{})
+	expectStatus(t, "copy", rec.Code, http.StatusCreated)
 }

@@ -30,6 +30,21 @@ func (s *Server) shoppingScope(w http.ResponseWriter, r *http.Request) (shopping
 	return shopping.Scope{UserID: userID}, shopping.Actor{UserID: userID, IsOwner: true}, ok
 }
 
+// targetScope is the scope an item moves or an article is copied to: the
+// household in householdID, which the user must belong to (404 otherwise), or
+// the user's own scope when it is empty.
+func (s *Server) targetScope(w http.ResponseWriter, r *http.Request, userID, householdID string) (shopping.Scope, shopping.Actor, bool) {
+	if householdID == "" {
+		return shopping.Scope{UserID: userID}, shopping.Actor{UserID: userID, IsOwner: true}, true
+	}
+	role, err := s.store.HouseholdRole(r.Context(), userID, householdID)
+	if err != nil {
+		fail(w, err)
+		return shopping.Scope{}, shopping.Actor{}, false
+	}
+	return shopping.Scope{HouseholdID: householdID}, shopping.Actor{UserID: userID, IsOwner: role == ledger.RoleOwner}, true
+}
+
 // GET /me/shopping-lists, GET /households/{household}/shopping-lists
 func (s *Server) listShoppingLists(w http.ResponseWriter, r *http.Request) {
 	scope, _, ok := s.shoppingScope(w, r)
@@ -90,15 +105,29 @@ func (s *Server) updateShoppingList(w http.ResponseWriter, r *http.Request) {
 // shoppingItemResponse is one item on a shopping list. Optional fields are null
 // when not set.
 type shoppingItemResponse struct {
-	ID           string  `json:"id"`
-	FreeText     string  `json:"free_text"`
-	QuantityNote *string `json:"quantity_note"`
-	Aisle        *string `json:"aisle"`
-	State        string  `json:"state"`
-	InCartBy     *string `json:"in_cart_by"`
-	AddedBy      string  `json:"added_by"`
+	ID       string  `json:"id"`
+	FreeText *string `json:"free_text"`
+	// Article items (S8-S10): the amount needed is the sum of the sources'.
+	ArticleID    *string          `json:"article_id"`
+	AmountNeeded *int64           `json:"amount_needed"`
+	Packages     *int             `json:"packages"`
+	ProductID    *string          `json:"product_id"`
+	Sources      []sourceResponse `json:"sources"`
+	QuantityNote *string          `json:"quantity_note"`
+	Aisle        *string          `json:"aisle"`
+	State        string           `json:"state"`
+	InCartBy     *string          `json:"in_cart_by"`
+	AddedBy      string           `json:"added_by"`
 	// AddedDuringTrip is true for items their author added while shopping (B2).
 	AddedDuringTrip bool `json:"added_during_trip"`
+}
+
+// sourceResponse is one reason for an article item (S10).
+type sourceResponse struct {
+	Kind     string  `json:"kind"`
+	Amount   *int64  `json:"amount"`
+	RecipeID *string `json:"recipe_id"`
+	Servings *int    `json:"servings"`
 }
 
 // GET .../shopping-lists/{list}/items
@@ -115,15 +144,23 @@ func (s *Server) listShoppingItems(w http.ResponseWriter, r *http.Request) {
 	out := make([]shoppingItemResponse, len(items))
 	for i, it := range items {
 		out[i] = shoppingItemResponse{
-			ID: it.ID, FreeText: it.FreeText, QuantityNote: nullIfEmpty(it.QuantityNote),
+			ID: it.ID, FreeText: nullIfEmpty(it.FreeText), ArticleID: nullIfEmpty(it.ArticleID),
+			AmountNeeded: it.AmountNeeded, Packages: nullIfZeroInt(it.Packages), ProductID: nullIfEmpty(it.ProductID),
+			Sources: make([]sourceResponse, len(it.Sources)), QuantityNote: nullIfEmpty(it.QuantityNote),
 			Aisle: nullIfEmpty(it.Aisle), State: it.State, InCartBy: nullIfEmpty(it.InCartBy), AddedBy: it.AddedBy,
 			AddedDuringTrip: it.AddedDuringTrip,
+		}
+		for j, src := range it.Sources {
+			out[i].Sources[j] = sourceResponse{
+				Kind: src.Kind, Amount: src.Amount, RecipeID: nullIfEmpty(src.RecipeID), Servings: nullIfZeroInt(src.Servings),
+			}
 		}
 	}
 	writeJSON(w, http.StatusOK, out)
 }
 
-// POST .../shopping-lists/{list}/items
+// POST .../shopping-lists/{list}/items: a free text, or an article that is
+// added to its item if the list has it already (200 with "merged": true).
 func (s *Server) createShoppingItem(w http.ResponseWriter, r *http.Request) {
 	scope, actor, ok := s.shoppingScope(w, r)
 	if !ok {
@@ -133,8 +170,34 @@ func (s *Server) createShoppingItem(w http.ResponseWriter, r *http.Request) {
 		FreeText     string `json:"free_text"`
 		QuantityNote string `json:"quantity_note"`
 		Aisle        string `json:"aisle"`
+		ArticleID    string `json:"article_id"`
+		Amount       int64  `json:"amount"`
+		Packages     int    `json:"packages"`
+		ProductID    string `json:"product_id"`
 	}
 	if !decodeJSON(w, r, &req) {
+		return
+	}
+	if req.ArticleID != "" {
+		if req.FreeText != "" || req.QuantityNote != "" || req.Aisle != "" {
+			fail(w, shopping.ErrNotFreeText)
+			return
+		}
+		in := shopping.NewArticleItem{ArticleID: req.ArticleID, Amount: req.Amount, Packages: req.Packages, ProductID: req.ProductID}
+		id, merged, err := s.shopping.AddArticle(r.Context(), scope, r.PathValue("list"), actor.UserID, in, s.now())
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		status := http.StatusCreated
+		if merged {
+			status = http.StatusOK
+		}
+		writeJSON(w, status, map[string]any{"id": id, "merged": merged})
+		return
+	}
+	if req.Amount != 0 || req.Packages != 0 || req.ProductID != "" {
+		fail(w, shopping.ErrNotArticleItem)
 		return
 	}
 	item := shopping.NewItem{FreeText: req.FreeText, QuantityNote: req.QuantityNote, Aisle: req.Aisle}
@@ -157,11 +220,17 @@ func (s *Server) updateShoppingItem(w http.ResponseWriter, r *http.Request) {
 		QuantityNote *string `json:"quantity_note"`
 		Aisle        *string `json:"aisle"`
 		State        *string `json:"state"`
+		Amount       *int64  `json:"amount"`
+		Packages     *int    `json:"packages"`
+		ProductID    *string `json:"product_id"`
 	}
 	if !decodeJSON(w, r, &req) {
 		return
 	}
-	patch := shopping.ItemPatch{FreeText: req.FreeText, QuantityNote: req.QuantityNote, Aisle: req.Aisle, State: req.State}
+	patch := shopping.ItemPatch{
+		FreeText: req.FreeText, QuantityNote: req.QuantityNote, Aisle: req.Aisle, State: req.State,
+		Amount: req.Amount, Packages: req.Packages, ProductID: req.ProductID,
+	}
 	noContentOrFail(w, s.shopping.UpdateItem(r.Context(), scope, r.PathValue("list"), r.PathValue("item"), actor.UserID, patch))
 }
 
@@ -310,4 +379,31 @@ func (s *Server) removeShop(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]bool{"archived": archived})
+}
+
+// POST .../shopping-lists/{list}/items/{item}/move to a list of the household
+// in "household_id" or, without one, of the user (rule S12).
+func (s *Server) moveShoppingItem(w http.ResponseWriter, r *http.Request) {
+	scope, actor, ok := s.shoppingScope(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		HouseholdID string `json:"household_id"`
+		ListID      string `json:"list_id"`
+	}
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	target, targetActor, ok := s.targetScope(w, r, actor.UserID, req.HouseholdID)
+	if !ok {
+		return
+	}
+	id, err := s.shopping.MoveItem(r.Context(), scope, r.PathValue("list"), r.PathValue("item"),
+		target, req.ListID, targetActor, s.now())
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"id": id})
 }

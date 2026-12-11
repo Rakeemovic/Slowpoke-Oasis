@@ -180,6 +180,36 @@ func (s *Server) removeArticle(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]bool{"archived": archived})
 }
 
+// POST .../articles/{article}/copy into the catalog of the household in
+// "household_id" or, without one, of the user (rule S3): 201 for a new copy,
+// 200 when an article of that name is used.
+func (s *Server) copyArticle(w http.ResponseWriter, r *http.Request) {
+	scope, actor, ok := s.shoppingScope(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		HouseholdID string `json:"household_id"`
+	}
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	target, targetActor, ok := s.targetScope(w, r, actor.UserID, req.HouseholdID)
+	if !ok {
+		return
+	}
+	id, created, err := s.shopping.CopyArticle(r.Context(), scope, r.PathValue("article"), target, targetActor, s.now())
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	status := http.StatusOK
+	if created {
+		status = http.StatusCreated
+	}
+	writeJSON(w, status, map[string]any{"id": id, "created": created})
+}
+
 // POST .../articles/{article}/products
 func (s *Server) createProduct(w http.ResponseWriter, r *http.Request) {
 	scope, actor, ok := s.shoppingScope(w, r)
