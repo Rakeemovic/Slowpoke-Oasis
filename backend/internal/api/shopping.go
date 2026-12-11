@@ -172,6 +172,7 @@ func (s *Server) createShoppingItem(w http.ResponseWriter, r *http.Request) {
 		Aisle        string `json:"aisle"`
 		ArticleID    string `json:"article_id"`
 		Amount       int64  `json:"amount"`
+		Unit         string `json:"unit"`
 		Packages     int    `json:"packages"`
 		ProductID    string `json:"product_id"`
 	}
@@ -183,7 +184,9 @@ func (s *Server) createShoppingItem(w http.ResponseWriter, r *http.Request) {
 			fail(w, shopping.ErrNotFreeText)
 			return
 		}
-		in := shopping.NewArticleItem{ArticleID: req.ArticleID, Amount: req.Amount, Packages: req.Packages, ProductID: req.ProductID}
+		in := shopping.NewArticleItem{
+			ArticleID: req.ArticleID, Amount: req.Amount, Unit: req.Unit, Packages: req.Packages, ProductID: req.ProductID,
+		}
 		id, merged, err := s.shopping.AddArticle(r.Context(), scope, r.PathValue("list"), actor.UserID, in, s.now())
 		if err != nil {
 			fail(w, err)
@@ -221,6 +224,7 @@ func (s *Server) updateShoppingItem(w http.ResponseWriter, r *http.Request) {
 		Aisle        *string `json:"aisle"`
 		State        *string `json:"state"`
 		Amount       *int64  `json:"amount"`
+		Unit         string  `json:"unit"`
 		Packages     *int    `json:"packages"`
 		ProductID    *string `json:"product_id"`
 	}
@@ -229,7 +233,7 @@ func (s *Server) updateShoppingItem(w http.ResponseWriter, r *http.Request) {
 	}
 	patch := shopping.ItemPatch{
 		FreeText: req.FreeText, QuantityNote: req.QuantityNote, Aisle: req.Aisle, State: req.State,
-		Amount: req.Amount, Packages: req.Packages, ProductID: req.ProductID,
+		Amount: req.Amount, Unit: req.Unit, Packages: req.Packages, ProductID: req.ProductID,
 	}
 	noContentOrFail(w, s.shopping.UpdateItem(r.Context(), scope, r.PathValue("list"), r.PathValue("item"), actor.UserID, patch))
 }

@@ -102,6 +102,8 @@ var statusByError = []struct {
 		shopping.ErrInvalidAmount,
 		shopping.ErrInvalidPackages,
 		shopping.ErrSameScope,
+		shopping.ErrInvalidUnit,
+		shopping.ErrNoPieceGrams,
 		shopping.ErrInvalidShopName,
 		shopping.ErrOnlyRestore,
 		tasks.ErrInvalidSubtaskPoints,

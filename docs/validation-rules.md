@@ -230,6 +230,19 @@ A shopping trip is one visit to a shop by one person, covering one or more lists
 | B2 | Items the shopper adds to a list of their open trip are marked `added_during_trip` (later suggested as ⚡ spontaneous). Items other members add are not marked. | API |
 | B3 | `DELETE /me/shopping-trip` cancels the open trip: the shopper's `in_cart` items on its lists go back to `open`, items they added during the trip lose the mark, the trip is deleted and nothing is booked. | API |
 
+## Need and estimates
+
+| ID | Rule | Enforced by |
+|----|------|-------------|
+| O1 | Amounts are stored as integers in the article's base unit: grams (`mass`), milliliters (`volume`) or pieces (`count`). Item amounts may be given with a `unit`: `g`, `kg` (×1000), `ml`, `l` (×1000), `tbsp` (15 ml), `tsp` (5 ml) or `pc`; without one the amount is in the base unit. | API |
+| O2 | The unit must fit the article's dimension (400). Only pieces and grams convert into each other, through the article's `piece_grams` (400 without it); grams into pieces round up. | API |
+| O3 | The need of an item is the sum of its sources' amounts (S10). Pantry items that are `stocked` or `low` keep recipes from adding to it (with #146). | API |
+| O4 | `GET …/shopping-lists/{list}/estimate?date=` plans the `open` and `in_cart` items of a list; `unavailable` ones are left out. Eligible products are the active products of the article; if the list has a shop, only those of that shop or without a shop. The manual choice wins (S8): a chosen product, even an archived one, with the chosen packages or as many as the need takes; chosen packages without a product are of the first eligible product (the default first). Without a choice and without a need, an item is one package of the first eligible product. | API |
+| O5 | For an item without manual packages and product (S8), the estimate buys the cheapest combination of eligible packages (O4) that covers the need, at least one package. Ties go to the smaller rest, then to fewer packages. Products without a price count only if none has a price; then the smallest rest wins. A plan has at most 99 packages; if that does not cover the need, it buys 99 of the largest package. | API |
+| O6 | The rest of an item is the amount bought minus the need; it is returned per item and stored nowhere. | API |
+| O7 | The estimate returns the packages, amount bought, rest and cost of each item, the sums per budget category of the articles (C5), the sum of priced items without a category, and the items without a cost (no price, no product or free text) separately. | API |
+| O8 | Next to each category it returns what is left of its budget this month (plan minus actual in the main pot, P7; null without a plan), and the safe to spend of the scope's ledger (L8), both for the app's `?date=`. A user without a primary personal ledger gets neither. | API |
+
 ## Permissions
 
 Every member of a household may read its ledger and book in it. Changing an existing transaction is restricted. In a household the owner is the household owner; a personal ledger is always owned by its user.

@@ -16,6 +16,8 @@ var (
 	ErrInvalidAmount   = errors.New("amount must be between 1 and 10000000 in the article's base unit")
 	ErrInvalidPackages = errors.New("packages must be between 1 and 99")
 	ErrSameScope       = errors.New("the article is already in this catalog")
+	ErrInvalidUnit     = errors.New("unit must be g, kg, ml, l, tbsp, tsp or pc and fit the article's dimension")
+	ErrNoPieceGrams    = errors.New("pieces and grams convert only when the article knows its grams per piece")
 )
 
 // Limits of an item's amounts (rule S8), the same as a product's package.
@@ -24,12 +26,13 @@ const (
 	maxPackages = 99
 )
 
-// NewArticleItem puts a catalog article on a list (rule S8). Amount is in the
-// article's base unit; Amount, Packages and ProductID are optional (zero or
-// empty).
+// NewArticleItem puts a catalog article on a list (rule S8). Amount is in
+// Unit, or in the article's base unit without one (rule O1); Amount,
+// Packages and ProductID are optional (zero or empty).
 type NewArticleItem struct {
 	ArticleID string
 	Amount    int64
+	Unit      string
 	Packages  int
 	ProductID string
 }
@@ -39,21 +42,24 @@ type NewArticleItem struct {
 // (rule S9): an amount is added to its manual source, packages to its
 // packages, and without either it gets one package more. merged reports that.
 func (s *Store) AddArticle(ctx context.Context, sc Scope, listID, userID string, in NewArticleItem, now time.Time) (id string, merged bool, err error) {
-	amount, packages := &in.Amount, &in.Packages
-	if err := checkItemAmounts(amount, packages); err != nil {
-		return "", false, err
-	}
 	err = store.InTx(ctx, s.db, func(tx *sql.Tx) error {
 		if err := requireActiveList(ctx, tx, sc, listID); err != nil {
 			return err
 		}
-		if err := checkArticle(ctx, tx, sc, in.ArticleID); err != nil {
+		article, err := checkArticle(ctx, tx, sc, in.ArticleID)
+		if err != nil {
+			return err
+		}
+		if in.Amount, err = toBase(in.Amount, in.Unit, article); err != nil {
+			return err
+		}
+		if err := checkItemAmounts(&in.Amount, &in.Packages); err != nil {
 			return err
 		}
 		if err := checkProduct(ctx, tx, in.ArticleID, in.ProductID); err != nil {
 			return err
 		}
-		err := tx.QueryRowContext(ctx, `SELECT id FROM shopping_item WHERE list_id = ? AND article_id = ?`,
+		err = tx.QueryRowContext(ctx, `SELECT id FROM shopping_item WHERE list_id = ? AND article_id = ?`,
 			listID, in.ArticleID).Scan(&id)
 		if err == nil {
 			merged = true
@@ -114,9 +120,23 @@ func addToItem(ctx context.Context, tx *sql.Tx, itemID string, in NewArticleItem
 
 // patchArticleItem applies the article fields of p (rule S8) to an article
 // item; free-text items have none.
-func patchArticleItem(ctx context.Context, tx *sql.Tx, itemID, articleID string, p ItemPatch) error {
+func patchArticleItem(ctx context.Context, tx *sql.Tx, sc Scope, itemID, articleID string, p ItemPatch) error {
 	if articleID == "" {
 		return nil
+	}
+	if p.Amount != nil {
+		article, err := articleRow(ctx, tx, sc, articleID)
+		if err != nil {
+			return err
+		}
+		amount, err := toBase(*p.Amount, p.Unit, article)
+		if err != nil {
+			return err
+		}
+		if err := checkItemAmounts(&amount, nil); err != nil {
+			return err
+		}
+		p.Amount = &amount
 	}
 	if p.ProductID != nil {
 		if err := checkProduct(ctx, tx, articleID, *p.ProductID); err != nil {
@@ -345,16 +365,57 @@ func articleIn(ctx context.Context, tx *sql.Tx, source Article, to Scope, a Acto
 	return id, true, nil
 }
 
-// checkArticle accepts an active article of the scope (rule S3).
-func checkArticle(ctx context.Context, tx *sql.Tx, sc Scope, articleID string) error {
+// checkArticle returns an active article of the scope (rule S3).
+func checkArticle(ctx context.Context, tx *sql.Tx, sc Scope, articleID string) (Article, error) {
 	a, err := articleRow(ctx, tx, sc, articleID)
 	if errors.Is(err, ErrArticleNotFound) {
-		return ErrInvalidArticle
+		return a, ErrInvalidArticle
 	}
 	if err == nil && a.Archived {
-		return ErrArticleArchived
+		return a, ErrArticleArchived
 	}
-	return err
+	return a, err
+}
+
+// unitFactors converts the input units into the base unit of their
+// dimension: grams, milliliters or pieces (rule O1).
+var unitFactors = map[string]struct {
+	dimension string
+	factor    int64
+}{
+	"g": {"mass", 1}, "kg": {"mass", 1000},
+	"ml": {"volume", 1}, "l": {"volume", 1000}, "tbsp": {"volume", 15}, "tsp": {"volume", 5},
+	"pc": {"count", 1},
+}
+
+// toBase converts amount in unit into the article's base unit (rules O1,
+// O2). An empty unit means the base unit. Only pieces and grams convert into
+// each other, through the article's grams per piece, rounding up.
+func toBase(amount int64, unit string, a Article) (int64, error) {
+	if unit == "" || amount == 0 {
+		return amount, nil
+	}
+	u, ok := unitFactors[unit]
+	if !ok {
+		return 0, ErrInvalidUnit
+	}
+	if amount < 0 || amount > maxAmount {
+		return 0, ErrInvalidAmount
+	}
+	n := amount * u.factor
+	switch {
+	case u.dimension == a.Dimension:
+		return n, nil
+	case u.dimension == "count" && a.Dimension == "mass" || u.dimension == "mass" && a.Dimension == "count":
+		if a.PieceGrams == 0 {
+			return 0, ErrNoPieceGrams
+		}
+		if a.Dimension == "mass" {
+			return n * int64(a.PieceGrams), nil
+		}
+		return (n + int64(a.PieceGrams) - 1) / int64(a.PieceGrams), nil
+	}
+	return 0, ErrInvalidUnit
 }
 
 // checkProduct accepts no product or an active product of the article.
