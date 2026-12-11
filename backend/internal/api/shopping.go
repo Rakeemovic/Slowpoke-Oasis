@@ -3,6 +3,7 @@ package api
 import (
 	"net/http"
 
+	"github.com/Rakeemovic/slowpoke-oasis/backend/internal/ledger"
 	"github.com/Rakeemovic/slowpoke-oasis/backend/internal/shopping"
 )
 
@@ -17,14 +18,14 @@ type shoppingListResponse struct {
 // shoppingScope returns the scope in the path (rule S1): the household for
 // /households/{household}/..., which every member may use, otherwise the
 // logged-in user. Foreign households answer 404, like foreign ledgers.
-// It also returns the logged-in user.
-func (s *Server) shoppingScope(w http.ResponseWriter, r *http.Request) (shopping.Scope, string, bool) {
+// It also returns the acting member; in their own scope a user counts as owner.
+func (s *Server) shoppingScope(w http.ResponseWriter, r *http.Request) (shopping.Scope, shopping.Actor, bool) {
 	if householdID := r.PathValue("household"); householdID != "" {
-		userID, _, ok := s.requireHouseholdMember(w, r)
-		return shopping.Scope{HouseholdID: householdID}, userID, ok
+		userID, role, ok := s.requireHouseholdMember(w, r)
+		return shopping.Scope{HouseholdID: householdID}, shopping.Actor{UserID: userID, IsOwner: role == ledger.RoleOwner}, ok
 	}
 	userID, ok := s.requireUser(w, r)
-	return shopping.Scope{UserID: userID}, userID, ok
+	return shopping.Scope{UserID: userID}, shopping.Actor{UserID: userID, IsOwner: true}, ok
 }
 
 // GET /me/shopping-lists, GET /households/{household}/shopping-lists
@@ -121,7 +122,7 @@ func (s *Server) listShoppingItems(w http.ResponseWriter, r *http.Request) {
 
 // POST .../shopping-lists/{list}/items
 func (s *Server) createShoppingItem(w http.ResponseWriter, r *http.Request) {
-	scope, userID, ok := s.shoppingScope(w, r)
+	scope, actor, ok := s.shoppingScope(w, r)
 	if !ok {
 		return
 	}
@@ -134,7 +135,7 @@ func (s *Server) createShoppingItem(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	item := shopping.NewItem{FreeText: req.FreeText, QuantityNote: req.QuantityNote, Aisle: req.Aisle}
-	id, err := s.shopping.CreateItem(r.Context(), scope, r.PathValue("list"), userID, item, s.now())
+	id, err := s.shopping.CreateItem(r.Context(), scope, r.PathValue("list"), actor.UserID, item, s.now())
 	if err != nil {
 		fail(w, err)
 		return
@@ -144,7 +145,7 @@ func (s *Server) createShoppingItem(w http.ResponseWriter, r *http.Request) {
 
 // PATCH .../shopping-lists/{list}/items/{item}
 func (s *Server) updateShoppingItem(w http.ResponseWriter, r *http.Request) {
-	scope, userID, ok := s.shoppingScope(w, r)
+	scope, actor, ok := s.shoppingScope(w, r)
 	if !ok {
 		return
 	}
@@ -158,7 +159,7 @@ func (s *Server) updateShoppingItem(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	patch := shopping.ItemPatch{FreeText: req.FreeText, QuantityNote: req.QuantityNote, Aisle: req.Aisle, State: req.State}
-	noContentOrFail(w, s.shopping.UpdateItem(r.Context(), scope, r.PathValue("list"), r.PathValue("item"), userID, patch))
+	noContentOrFail(w, s.shopping.UpdateItem(r.Context(), scope, r.PathValue("list"), r.PathValue("item"), actor.UserID, patch))
 }
 
 // DELETE .../shopping-lists/{list}/items/{item}

@@ -1,0 +1,178 @@
+package api
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"testing"
+)
+
+// articles reads the catalog at base and fails the test on an error.
+func articles(t *testing.T, h http.Handler, base, token string) []articleResponse {
+	t.Helper()
+	rec := doToken(t, h, http.MethodGet, base, token, nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET %s: status %d, body %s", base, rec.Code, rec.Body)
+	}
+	var out []articleResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+		t.Fatalf("decode %s: %v", rec.Body, err)
+	}
+	return out
+}
+
+// createArticle adds an article at base and returns its ID.
+func createArticle(t *testing.T, h http.Handler, base, token string, body map[string]any) string {
+	t.Helper()
+	rec := doToken(t, h, http.MethodPost, base, token, body)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create article %v: status %d, body %s", body, rec.Code, rec.Body)
+	}
+	return decodeID(t, rec.Body.Bytes())
+}
+
+// C1-C4, C6, C7: articles and the fields of their products.
+func TestCatalogArticleRules(t *testing.T) {
+	h := newTestHandler(t)
+	_, token := register(t, h, "bob")
+	base := "/me/articles"
+
+	riceID := createArticle(t, h, base, token, map[string]any{
+		"name": " Rice ", "dimension": "mass", "aisle": "pantry_goods",
+		"product": map[string]any{"package_amount": 1000, "price_cents": 189},
+	})
+	rec := doToken(t, h, http.MethodPost, base, token, map[string]any{"name": "rice", "dimension": "mass"})
+	expectStatus(t, "name used, other case", rec.Code, http.StatusConflict)
+	var used struct {
+		ArticleID string `json:"article_id"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &used); err != nil || used.ArticleID != riceID {
+		t.Errorf("conflict answer %s, want article_id %s", rec.Body, riceID)
+	}
+
+	for name, body := range map[string]map[string]any{
+		"blank name":        {"name": " ", "dimension": "mass"},
+		"unknown dimension": {"name": "Eggs", "dimension": "weight"},
+		"piece grams":       {"name": "Eggs", "dimension": "count", "piece_grams": 100001},
+		"unknown aisle":     {"name": "Eggs", "dimension": "count", "aisle": "garden"},
+		"package amount":    {"name": "Eggs", "dimension": "count", "product": map[string]any{"package_amount": 0}},
+		"negative price":    {"name": "Eggs", "dimension": "count", "product": map[string]any{"package_amount": 6, "price_cents": -1}},
+		"long product name": {"name": "Eggs", "dimension": "count", "product": map[string]any{"package_amount": 6, "name": fmt.Sprintf("%051d", 0)}},
+	} {
+		rec := doToken(t, h, http.MethodPost, base, token, body)
+		expectStatus(t, name, rec.Code, http.StatusBadRequest)
+	}
+
+	// C2: the dimension is fixed once a product uses it.
+	rec = doToken(t, h, http.MethodPatch, base+"/"+riceID, token, map[string]any{"dimension": "count"})
+	expectStatus(t, "dimension with products", rec.Code, http.StatusConflict)
+	eggsID := createArticle(t, h, base, token, map[string]any{"name": "Eggs", "dimension": "mass"})
+	rec = doToken(t, h, http.MethodPatch, base+"/"+eggsID, token, map[string]any{"dimension": "count", "piece_grams": 60})
+	expectStatus(t, "dimension without products", rec.Code, http.StatusNoContent)
+	rec = doToken(t, h, http.MethodPatch, base+"/"+eggsID, token, map[string]any{"archived": true})
+	expectStatus(t, "archive through PATCH", rec.Code, http.StatusBadRequest)
+
+	list := articles(t, h, base, token)
+	if len(list) != 2 || list[0].Name != "Eggs" || *list[0].PieceGrams != 60 || list[0].Dimension != "count" ||
+		list[1].Name != "Rice" || *list[1].Aisle != "pantry_goods" || len(list[1].Products) != 1 ||
+		!list[1].Products[0].IsDefault || *list[1].Products[0].PriceCents != 189 || list[1].Products[0].Name != nil {
+		t.Fatalf("catalog: %+v", list)
+	}
+
+	// C11: without references an article is deleted.
+	rec = doToken(t, h, http.MethodDelete, base+"/"+eggsID, token, nil)
+	if rec.Code != http.StatusOK || rec.Body.String() != "{\"archived\":false}\n" {
+		t.Errorf("delete eggs: status %d, body %s", rec.Code, rec.Body)
+	}
+	if len(articles(t, h, base, token)) != 1 {
+		t.Error("eggs are still in the catalog")
+	}
+}
+
+// C7, C8: products, the default product and prices.
+func TestCatalogProducts(t *testing.T) {
+	h := newTestHandler(t)
+	_, token := register(t, h, "bob")
+	base := "/me/articles"
+	milkID := createArticle(t, h, base, token, map[string]any{"name": "Milk", "dimension": "volume"})
+	products := base + "/" + milkID + "/products"
+
+	addProduct := func(body map[string]any) string {
+		t.Helper()
+		rec := doToken(t, h, http.MethodPost, products, token, body)
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("add product %v: status %d, body %s", body, rec.Code, rec.Body)
+		}
+		return decodeID(t, rec.Body.Bytes())
+	}
+	wholeID := addProduct(map[string]any{"name": "Whole", "package_amount": 1000, "price_cents": 119})
+	oatID := addProduct(map[string]any{"name": "Oat", "package_amount": 1000})
+
+	rec := doToken(t, h, http.MethodPatch, products+"/"+oatID, token, map[string]any{"is_default": true, "price_cents": 0})
+	expectStatus(t, "oat becomes the default, free", rec.Code, http.StatusNoContent)
+	rec = doToken(t, h, http.MethodPatch, products+"/"+wholeID, token, map[string]any{"price_cents": nil, "name": ""})
+	expectStatus(t, "whole milk price unknown", rec.Code, http.StatusNoContent)
+	rec = doToken(t, h, http.MethodPatch, products+"/"+wholeID, token, map[string]any{"is_default": false})
+	expectStatus(t, "is_default false", rec.Code, http.StatusBadRequest)
+
+	got := articles(t, h, base, token)[0].Products
+	if got[0].ID != oatID || !got[0].IsDefault || *got[0].PriceCents != 0 ||
+		got[1].ID != wholeID || got[1].IsDefault || got[1].PriceCents != nil || got[1].Name != nil {
+		t.Fatalf("products: %+v, want free Oat as default, then Whole without name and price", got)
+	}
+
+	// The default goes; the oldest active product takes over.
+	rec = doToken(t, h, http.MethodDelete, products+"/"+oatID, token, nil)
+	expectStatus(t, "delete oat", rec.Code, http.StatusOK)
+	if got := articles(t, h, base, token)[0].Products; len(got) != 1 || !got[0].IsDefault {
+		t.Errorf("after deleting the default: %+v, want whole milk as default", got)
+	}
+
+	// C7: at most 20 active products.
+	for i := 2; i <= 20; i++ {
+		addProduct(map[string]any{"package_amount": i})
+	}
+	rec = doToken(t, h, http.MethodPost, products, token, map[string]any{"package_amount": 21})
+	expectStatus(t, "21st product", rec.Code, http.StatusConflict)
+}
+
+// Every member creates and edits; archiving, deleting and restoring is up to
+// the creator and the owner. A member who leaves hands over to the placeholder.
+func TestCatalogPermissions(t *testing.T) {
+	h := newTestHandler(t)
+	_, bobToken := register(t, h, "bob")
+	carolID, carolToken := register(t, h, "carol")
+	_, erinToken := register(t, h, "erin")
+	_, daveToken := register(t, h, "dave")
+	rec := doToken(t, h, http.MethodPost, "/households", bobToken, map[string]any{"name": "Flat"})
+	householdID := decodeID(t, rec.Body.Bytes())
+	for _, name := range []string{"carol", "erin"} {
+		rec = doToken(t, h, http.MethodPost, "/households/"+householdID+"/members", bobToken, map[string]any{"username": name})
+		expectStatus(t, "add "+name, rec.Code, http.StatusNoContent)
+	}
+	base := "/households/" + householdID + "/articles"
+
+	teaID := createArticle(t, h, base, carolToken, map[string]any{"name": "Tea", "dimension": "count"})
+	rec = doToken(t, h, http.MethodPatch, base+"/"+teaID, erinToken, map[string]any{"name": "Green tea"})
+	expectStatus(t, "erin renames", rec.Code, http.StatusNoContent)
+	rec = doToken(t, h, http.MethodDelete, base+"/"+teaID, erinToken, nil)
+	expectStatus(t, "erin removes carol's article", rec.Code, http.StatusForbidden)
+	rec = doToken(t, h, http.MethodGet, base, daveToken, nil)
+	expectStatus(t, "outsider reads", rec.Code, http.StatusNotFound)
+	rec = doToken(t, h, http.MethodDelete, base+"/"+teaID, bobToken, nil)
+	expectStatus(t, "the owner removes it", rec.Code, http.StatusOK)
+
+	coffeeID := createArticle(t, h, base, carolToken, map[string]any{"name": "Coffee", "dimension": "mass"})
+	rec = doToken(t, h, http.MethodDelete, "/households/"+householdID+"/members/"+carolID, bobToken, nil)
+	expectStatus(t, "remove carol", rec.Code, http.StatusNoContent)
+	if got := articles(t, h, base, bobToken); len(got) != 1 || got[0].ID != coffeeID || got[0].CreatedBy != "former-member" {
+		t.Errorf("after carol left: %+v, want coffee by the placeholder", got)
+	}
+
+	// Deleting an account with a personal catalog works.
+	createArticle(t, h, "/me/articles", daveToken, map[string]any{
+		"name": "Bread", "dimension": "count", "product": map[string]any{"package_amount": 1},
+	})
+	rec = doToken(t, h, http.MethodDelete, "/auth/account", daveToken, map[string]any{"password": "correct horse battery"})
+	expectStatus(t, "dave deletes his account", rec.Code, http.StatusNoContent)
+}
