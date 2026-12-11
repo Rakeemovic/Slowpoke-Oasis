@@ -82,6 +82,10 @@ var statusByError = []struct {
 		tasks.ErrInvalidToday,
 		shopping.ErrInvalidListName,
 		shopping.ErrInvalidDefault,
+		shopping.ErrInvalidItemText,
+		shopping.ErrInvalidQuantityNote,
+		shopping.ErrInvalidAisle,
+		shopping.ErrInvalidItemState,
 		tasks.ErrInvalidSubtaskPoints,
 		tasks.ErrInvalidStep,
 		tasks.ErrInvalidSubtaskOrder,
@@ -106,6 +110,7 @@ var statusByError = []struct {
 	}},
 	{http.StatusNotFound, []error{
 		shopping.ErrListNotFound,
+		shopping.ErrItemNotFound,
 		ledger.ErrLedgerNotFound,
 		ledger.ErrTransactionNotFound,
 		ledger.ErrPotNotFound,
@@ -171,6 +176,9 @@ var statusByError = []struct {
 		shopping.ErrListNameUsed,
 		shopping.ErrListLimit,
 		shopping.ErrDefaultMustStayActive,
+		shopping.ErrItemLimit,
+		shopping.ErrListArchived,
+		shopping.ErrItemInOtherCart,
 	}},
 	{http.StatusTooManyRequests, []error{
 		auth.ErrTooManyAttempts,

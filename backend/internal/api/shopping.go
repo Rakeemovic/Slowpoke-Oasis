@@ -17,18 +17,19 @@ type shoppingListResponse struct {
 // shoppingScope returns the scope in the path (rule S1): the household for
 // /households/{household}/..., which every member may use, otherwise the
 // logged-in user. Foreign households answer 404, like foreign ledgers.
-func (s *Server) shoppingScope(w http.ResponseWriter, r *http.Request) (shopping.Scope, bool) {
+// It also returns the logged-in user.
+func (s *Server) shoppingScope(w http.ResponseWriter, r *http.Request) (shopping.Scope, string, bool) {
 	if householdID := r.PathValue("household"); householdID != "" {
-		_, _, ok := s.requireHouseholdMember(w, r)
-		return shopping.Scope{HouseholdID: householdID}, ok
+		userID, _, ok := s.requireHouseholdMember(w, r)
+		return shopping.Scope{HouseholdID: householdID}, userID, ok
 	}
 	userID, ok := s.requireUser(w, r)
-	return shopping.Scope{UserID: userID}, ok
+	return shopping.Scope{UserID: userID}, userID, ok
 }
 
 // GET /me/shopping-lists, GET /households/{household}/shopping-lists
 func (s *Server) listShoppingLists(w http.ResponseWriter, r *http.Request) {
-	scope, ok := s.shoppingScope(w, r)
+	scope, _, ok := s.shoppingScope(w, r)
 	if !ok {
 		return
 	}
@@ -46,7 +47,7 @@ func (s *Server) listShoppingLists(w http.ResponseWriter, r *http.Request) {
 
 // POST /me/shopping-lists, POST /households/{household}/shopping-lists
 func (s *Server) createShoppingList(w http.ResponseWriter, r *http.Request) {
-	scope, ok := s.shoppingScope(w, r)
+	scope, _, ok := s.shoppingScope(w, r)
 	if !ok {
 		return
 	}
@@ -66,7 +67,7 @@ func (s *Server) createShoppingList(w http.ResponseWriter, r *http.Request) {
 
 // PATCH /me/shopping-lists/{list}, PATCH /households/{household}/shopping-lists/{list}
 func (s *Server) updateShoppingList(w http.ResponseWriter, r *http.Request) {
-	scope, ok := s.shoppingScope(w, r)
+	scope, _, ok := s.shoppingScope(w, r)
 	if !ok {
 		return
 	}
@@ -80,4 +81,88 @@ func (s *Server) updateShoppingList(w http.ResponseWriter, r *http.Request) {
 	}
 	patch := shopping.ListPatch{Name: req.Name, Archived: req.Archived, Default: req.IsDefault}
 	noContentOrFail(w, s.shopping.UpdateList(r.Context(), scope, r.PathValue("list"), patch, s.now()))
+}
+
+// shoppingItemResponse is one item on a shopping list. Optional fields are null
+// when not set.
+type shoppingItemResponse struct {
+	ID           string  `json:"id"`
+	FreeText     string  `json:"free_text"`
+	QuantityNote *string `json:"quantity_note"`
+	Aisle        *string `json:"aisle"`
+	State        string  `json:"state"`
+	InCartBy     *string `json:"in_cart_by"`
+	AddedBy      string  `json:"added_by"`
+}
+
+// GET .../shopping-lists/{list}/items
+func (s *Server) listShoppingItems(w http.ResponseWriter, r *http.Request) {
+	scope, _, ok := s.shoppingScope(w, r)
+	if !ok {
+		return
+	}
+	items, err := s.shopping.Items(r.Context(), scope, r.PathValue("list"))
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	out := make([]shoppingItemResponse, len(items))
+	for i, it := range items {
+		out[i] = shoppingItemResponse{
+			ID: it.ID, FreeText: it.FreeText, QuantityNote: nullIfEmpty(it.QuantityNote),
+			Aisle: nullIfEmpty(it.Aisle), State: it.State, InCartBy: nullIfEmpty(it.InCartBy), AddedBy: it.AddedBy,
+		}
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// POST .../shopping-lists/{list}/items
+func (s *Server) createShoppingItem(w http.ResponseWriter, r *http.Request) {
+	scope, userID, ok := s.shoppingScope(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		FreeText     string `json:"free_text"`
+		QuantityNote string `json:"quantity_note"`
+		Aisle        string `json:"aisle"`
+	}
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	item := shopping.NewItem{FreeText: req.FreeText, QuantityNote: req.QuantityNote, Aisle: req.Aisle}
+	id, err := s.shopping.CreateItem(r.Context(), scope, r.PathValue("list"), userID, item, s.now())
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]string{"id": id})
+}
+
+// PATCH .../shopping-lists/{list}/items/{item}
+func (s *Server) updateShoppingItem(w http.ResponseWriter, r *http.Request) {
+	scope, userID, ok := s.shoppingScope(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		FreeText     *string `json:"free_text"`
+		QuantityNote *string `json:"quantity_note"`
+		Aisle        *string `json:"aisle"`
+		State        *string `json:"state"`
+	}
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	patch := shopping.ItemPatch{FreeText: req.FreeText, QuantityNote: req.QuantityNote, Aisle: req.Aisle, State: req.State}
+	noContentOrFail(w, s.shopping.UpdateItem(r.Context(), scope, r.PathValue("list"), r.PathValue("item"), userID, patch))
+}
+
+// DELETE .../shopping-lists/{list}/items/{item}
+func (s *Server) deleteShoppingItem(w http.ResponseWriter, r *http.Request) {
+	scope, _, ok := s.shoppingScope(w, r)
+	if !ok {
+		return
+	}
+	noContentOrFail(w, s.shopping.DeleteItem(r.Context(), scope, r.PathValue("list"), r.PathValue("item")))
 }

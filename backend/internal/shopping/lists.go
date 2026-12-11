@@ -1,5 +1,5 @@
 // Package shopping contains the business rules of the shopping module:
-// shopping lists per scope (rules S1-S6).
+// shopping lists per scope and their items (rules S1-S11).
 package shopping
 
 import (
