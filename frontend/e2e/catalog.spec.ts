@@ -1,6 +1,16 @@
 import { expect, test } from "@playwright/test";
 
-import { fillPackage, openCatalog, register, uniqueUsername } from "./helpers";
+import {
+  createHousehold,
+  fillPackage,
+  openCatalog,
+  openItemCapture,
+  register,
+  saveCapture,
+  shoppingItem,
+  shoppingListSwitch,
+  uniqueUsername,
+} from "./helpers";
 
 test("creates a product, adds a package to the same name and shows the price trend", async ({ page }) => {
   await register(page, uniqueUsername("catalog"));
@@ -68,4 +78,68 @@ test("manages shops and assigns them to packages and lists", async ({ page }) =>
   await page.getByRole("button", { name: "Remove shop" }).click();
   await page.getByRole("button", { name: "Remove shop" }).click();
   await expect(page.getByRole("link", { name: /^Kiosk.*Archived/ })).toBeVisible();
+});
+
+test("puts a catalog product on a list from the + sheet and edits its amount", async ({ page }) => {
+  await register(page, uniqueUsername("article"));
+  await createHousehold(page, "Flat");
+  await openCatalog(page);
+  await page.getByRole("link", { name: "New product" }).click();
+  await page.getByLabel("Name", { exact: true }).fill("Rice");
+  await fillPackage(page, "1", "kg", "2.49");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("tab", { name: "List", exact: true }).click();
+  await expect(shoppingListSwitch(page, "Shopping", "Flat")).toBeVisible();
+
+  // Typing part of the name suggests the product; picking it adds the article (rule S8).
+  let sheet = await openItemCapture(page);
+  await sheet.getByLabel("Item", { exact: true }).fill("ric");
+  await sheet.getByRole("button", { name: "Use Rice from Flat" }).click();
+  await expect(sheet.getByLabel("Amount (optional)")).toBeHidden();
+  await saveCapture(sheet);
+  await expect(shoppingItem(page, "Rice")).toBeVisible();
+
+  // Adding it again merges into one item with two packages (S9).
+  sheet = await openItemCapture(page);
+  await sheet.getByLabel("Item", { exact: true }).fill("Rice");
+  await sheet.getByRole("button", { name: "Use Rice from Flat" }).click();
+  await saveCapture(sheet);
+  await expect(page.getByText("One more Rice on Shopping")).toBeVisible();
+  await expect(shoppingItem(page, "Rice")).toContainText("2 packages");
+
+  await shoppingItem(page, "Rice").click();
+  await page.getByLabel("Amount needed (optional)").fill("1.5");
+  await page.getByRole("button", { name: "kg", exact: true }).click();
+  await page.getByLabel("Packages (optional)").fill("");
+  await page.getByRole("button", { name: "1 kg · 2,49 €", exact: true }).click();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(shoppingItem(page, "Rice")).toContainText("1,5 kg");
+  await expect(shoppingItem(page, "Rice")).not.toContainText("packages");
+});
+
+test("copies a household product into the personal catalog when it goes on a personal list", async ({ page }) => {
+  await register(page, uniqueUsername("copy"));
+  await createHousehold(page, "Flat");
+  await openCatalog(page);
+  await page.getByRole("link", { name: "New product" }).click();
+  await page.getByLabel("Name", { exact: true }).fill("Oat milk");
+  await fillPackage(page, "1", "l");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+
+  await page.getByRole("tab", { name: "List", exact: true }).click();
+  await shoppingListSwitch(page, "Shopping", "Flat").click();
+  await page.getByRole("dialog", { name: "Switch list" }).getByRole("button", { name: "Shopping, Personal" }).click();
+  await expect(shoppingListSwitch(page, "Shopping", "Personal")).toBeVisible();
+
+  const sheet = await openItemCapture(page);
+  await sheet.getByLabel("Item", { exact: true }).fill("oat");
+  await sheet.getByRole("button", { name: "Use Oat milk from Flat" }).click();
+  await expect(sheet.getByText("From the Flat catalog, copied to this list's")).toBeVisible();
+  await saveCapture(sheet);
+  await expect(shoppingItem(page, "Oat milk")).toBeVisible();
+
+  // The copy now lives in the personal catalog (rule C12).
+  await page.getByRole("tab", { name: "Catalog", exact: true }).click();
+  await page.getByRole("button", { name: "Personal", exact: true }).click();
+  await expect(page.getByRole("link", { name: /^Oat milk.*1 l/ }).filter({ visible: true })).toBeVisible();
 });
