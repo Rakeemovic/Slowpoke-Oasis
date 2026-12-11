@@ -47,6 +47,8 @@ import type {
   ShoppingList,
   ShoppingListChange,
   ShoppingTrip,
+  CartItem,
+  FinishTripInput,
   Subtask,
   Task,
   TaskCategory,
@@ -458,6 +460,11 @@ export const shopping = {
   startTrip: (listIds: string[]) => request<{ id: string }>("POST", "/me/shopping-trip", { list_ids: listIds }),
   /** Puts the user's cart back on the lists and books nothing (B3). */
   cancelTrip: () => request<void>("DELETE", "/me/shopping-trip"),
+  /** The user's cart with the checkout defaults (B4). */
+  cart: () => request<CartItem[]>("GET", "/me/shopping-trip/cart"),
+  /** Books the checkout and ends the trip (B9-B12). */
+  finishTrip: (date: string, input: FinishTripInput) =>
+    request<{ transaction_ids: string[] }>("POST", `/me/shopping-trip/finish?date=${enc(date)}`, input),
 };
 
 function shoppingPath(householdId?: string) {

@@ -894,6 +894,37 @@ export interface Shop {
   created_by: string;
 }
 
+/** An item in the user's cart before corrections (B4); category and estimate may be missing. */
+export interface CartItem {
+  item_id: string;
+  list_id: string;
+  ledger_id: string;
+  name: string;
+  /** Null for free text. */
+  article_id: string | null;
+  category_id: string | null;
+  spontaneous: boolean;
+  estimate_cents: number | null;
+  /** All packages are of one product, so a price from now on is possible (B7). */
+  one_product: boolean;
+}
+
+/** What finishing a trip books (B4-B12); omitted fields keep the defaults. */
+export interface FinishTripInput {
+  receipt_mode: "single" | "split";
+  items: {
+    item_id: string;
+    paid_cents?: number;
+    category_id?: string;
+    spontaneous?: boolean;
+    price_from_now_on?: boolean;
+    add_to_catalog?: boolean;
+  }[];
+  receipts: { ledger_id?: string; total_cents: number; category_id?: string; spontaneous?: boolean }[];
+  ledger_differences?: { ledger_id: string; cents: number }[];
+  household_payments: { ledger_id: string; mode: "household_pot" | "personal" }[];
+}
+
 /** The user's open shopping trip (rule B1). */
 export interface ShoppingTrip {
   id: string;
