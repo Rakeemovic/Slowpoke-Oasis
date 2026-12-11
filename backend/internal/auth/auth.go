@@ -79,12 +79,6 @@ func validatePassword(password string) error {
 	return nil
 }
 
-// timestamp formats a point in time the way it is stored: RFC 3339 in UTC.
-// All stored timestamps share this format, so string order is time order.
-func timestamp(t time.Time) string {
-	return t.UTC().Format(time.RFC3339)
-}
-
 // Register creates an account and returns the new user ID and its recovery
 // code. The code is the only way to reset a forgotten password, and it is not
 // stored in readable form, so the caller must show it to the user now.
@@ -115,11 +109,11 @@ func (s *Service) Register(ctx context.Context, username, password, displayName 
 	}
 	defer tx.Rollback() // no effect after a successful Commit
 
-	id := randomHex(16)
+	id := store.NewID()
 	_, err = tx.ExecContext(ctx, `
 		INSERT INTO user (id, name, username, password_hash, recovery_hash, created_at)
 		VALUES (?, ?, ?, ?, ?, ?)`,
-		id, name, u, passwordHash, recoveryHash, timestamp(s.now()),
+		id, name, u, passwordHash, recoveryHash, store.Timestamp(s.now()),
 	)
 	if store.IsUniqueViolation(err) {
 		return "", "", ErrUsernameTaken
@@ -177,7 +171,7 @@ func (s *Service) CreateSession(ctx context.Context, userID string) (string, err
 	_, err := s.db.ExecContext(ctx, `
 		INSERT INTO session (token_hash, user_id, created_at, expires_at)
 		VALUES (?, ?, ?, ?)`,
-		hashToken(token), userID, timestamp(now), timestamp(now.Add(SessionTTL)),
+		hashToken(token), userID, store.Timestamp(now), store.Timestamp(now.Add(SessionTTL)),
 	)
 	if err != nil {
 		return "", err
@@ -194,7 +188,7 @@ func (s *Service) UserForToken(ctx context.Context, token string) (string, error
 	err := s.db.QueryRowContext(ctx, `
 		SELECT user_id FROM session
 		WHERE token_hash = ? AND expires_at > ?`,
-		hashToken(token), timestamp(s.now()),
+		hashToken(token), store.Timestamp(s.now()),
 	).Scan(&userID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", ErrUnauthenticated
@@ -258,7 +252,7 @@ func (s *Service) SetReviewWeekday(ctx context.Context, userID string, weekday i
 // PurgeExpired removes sessions that are no longer valid. It returns how many
 // were removed.
 func (s *Service) PurgeExpired(ctx context.Context) (int64, error) {
-	res, err := s.db.ExecContext(ctx, `DELETE FROM session WHERE expires_at <= ?`, timestamp(s.now()))
+	res, err := s.db.ExecContext(ctx, `DELETE FROM session WHERE expires_at <= ?`, store.Timestamp(s.now()))
 	if err != nil {
 		return 0, err
 	}
@@ -363,11 +357,4 @@ func newToken() string {
 	raw := make([]byte, 32)
 	rand.Read(raw) // never fails: crypto/rand aborts the program instead
 	return base64.RawURLEncoding.EncodeToString(raw)
-}
-
-// randomHex returns n random bytes as hex.
-func randomHex(n int) string {
-	b := make([]byte, n)
-	rand.Read(b) // never fails, see newToken
-	return hex.EncodeToString(b)
 }

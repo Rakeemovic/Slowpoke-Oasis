@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/Rakeemovic/slowpoke-oasis/backend/internal/store"
 )
@@ -177,5 +178,32 @@ func TestRegisterRollsBackWhenSetupFails(t *testing.T) {
 	}
 	if n != 0 {
 		t.Fatalf("bob stored %d times, want 0 after a failed setup", n)
+	}
+}
+
+// A hash waits while all slots are taken, so parallel logins cannot use
+// more memory than maxParallelHashes allows.
+func TestHashingWaitsForAFreeSlot(t *testing.T) {
+	for range maxParallelHashes {
+		hashSlots <- struct{}{}
+	}
+	done := make(chan struct{})
+	go func() {
+		hashPassword("waiting-for-a-slot")
+		close(done)
+	}()
+
+	select {
+	case <-done:
+		t.Fatal("hash ran although all slots were taken")
+	case <-time.After(100 * time.Millisecond):
+	}
+	for range maxParallelHashes {
+		<-hashSlots
+	}
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("hash did not run after the slots were freed")
 	}
 }
