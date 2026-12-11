@@ -14,6 +14,9 @@ type checkoutRequest struct {
 		PaidCents   *int64 `json:"paid_cents"`
 		CategoryID  string `json:"category_id"`
 		Spontaneous *bool  `json:"spontaneous"`
+		// Only used when finishing (B7, B11); the preview checks them.
+		PriceFromNowOn bool `json:"price_from_now_on"`
+		AddToCatalog   bool `json:"add_to_catalog"`
 	} `json:"items"`
 	Receipts []struct {
 		LedgerID    string `json:"ledger_id"`
@@ -34,6 +37,7 @@ func (req checkoutRequest) input() shopping.CheckoutInput {
 	for _, it := range req.Items {
 		in.Items = append(in.Items, shopping.ItemCorrection{
 			ItemID: it.ItemID, PaidCents: it.PaidCents, CategoryID: it.CategoryID, Spontaneous: it.Spontaneous,
+			PriceFromNowOn: it.PriceFromNowOn, AddToCatalog: it.AddToCatalog,
 		})
 	}
 	for _, r := range req.Receipts {
@@ -98,6 +102,11 @@ func (s *Server) previewCheckout(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
+	out := newCheckoutResponse(c)
+	writeJSON(w, http.StatusOK, out)
+}
+
+func newCheckoutResponse(c shopping.Checkout) checkoutResponse {
 	out := checkoutResponse{ReceiptMode: c.ReceiptMode, TotalCents: c.TotalCents}
 	for _, it := range c.Items {
 		out.Items = append(out.Items, checkoutItemResponse{
@@ -118,6 +127,62 @@ func (s *Server) previewCheckout(w http.ResponseWriter, r *http.Request) {
 			LedgerID: b.LedgerID, CategoryID: b.CategoryID, Spontaneous: b.Spontaneous,
 			ItemsCents: b.ItemsCents, DifferenceCents: b.DifferenceCents, AmountCents: b.AmountCents(),
 		})
+	}
+	return out
+}
+
+// finishRequest is the checkout plus who paid each household's part (B8).
+type finishRequest struct {
+	checkoutRequest
+	HouseholdPayments []struct {
+		LedgerID string `json:"ledger_id"`
+		Mode     string `json:"mode"`
+	} `json:"household_payments"`
+}
+
+// finishResponse is what was booked: the checkout with the expense of each
+// booking, and the transfers for parts the shopper paid personally.
+type finishResponse struct {
+	TripID string `json:"trip_id"`
+	checkoutResponse
+	TransactionIDs []string          `json:"transaction_ids"`
+	Advances       []advanceResponse `json:"advances"`
+}
+
+type advanceResponse struct {
+	LedgerID      string `json:"ledger_id"`
+	AmountCents   int64  `json:"amount_cents"`
+	TransactionID string `json:"transaction_id"`
+}
+
+// POST /me/shopping-trip/finish?date=YYYY-MM-DD
+func (s *Server) finishShoppingTrip(w http.ResponseWriter, r *http.Request) {
+	userID, ok := s.requireUser(w, r)
+	if !ok {
+		return
+	}
+	today, ok := s.today(w, r)
+	if !ok {
+		return
+	}
+	var req finishRequest
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	in := shopping.FinishInput{CheckoutInput: req.input(), BookedOn: today}
+	for _, p := range req.HouseholdPayments {
+		in.HouseholdPayments = append(in.HouseholdPayments, shopping.HouseholdPayment{LedgerID: p.LedgerID, Mode: p.Mode})
+	}
+	f, err := s.shopping.FinishTrip(r.Context(), userID, in, s.now())
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	out := finishResponse{TripID: f.TripID, checkoutResponse: newCheckoutResponse(f.Checkout),
+		TransactionIDs: f.TransactionIDs, Advances: []advanceResponse{}}
+	for _, a := range f.Advances {
+		out.Advances = append(out.Advances, advanceResponse{LedgerID: a.LedgerID, AmountCents: a.AmountCents,
+			TransactionID: a.TransactionID})
 	}
 	writeJSON(w, http.StatusOK, out)
 }

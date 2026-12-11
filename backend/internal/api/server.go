@@ -144,6 +144,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /me/shopping-trip", s.getShoppingTrip)
 	mux.HandleFunc("DELETE /me/shopping-trip", s.cancelShoppingTrip)
 	mux.HandleFunc("POST /me/shopping-trip/preview", s.previewCheckout)
+	mux.HandleFunc("POST /me/shopping-trip/finish", s.finishShoppingTrip)
 
 	// Ledgers and categories
 	mux.HandleFunc("POST /users/{user}/ledgers", s.createPersonalLedger)

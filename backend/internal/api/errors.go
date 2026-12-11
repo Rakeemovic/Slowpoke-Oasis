@@ -116,6 +116,9 @@ var statusByError = []struct {
 		shopping.ErrCheckoutTooLarge,
 		shopping.ErrLedgerDifferences,
 		shopping.ErrDifferenceTarget,
+		shopping.ErrInvalidHouseholdPayment,
+		shopping.ErrPriceNotOneProduct,
+		shopping.ErrCatalogOnlyText,
 		tasks.ErrInvalidSubtaskPoints,
 		tasks.ErrInvalidStep,
 		tasks.ErrInvalidSubtaskOrder,
@@ -226,6 +229,7 @@ var statusByError = []struct {
 		shopping.ErrShopNameUsed,
 		shopping.ErrShopLimit,
 		shopping.ErrCartEmpty,
+		shopping.ErrNoPersonalLedger,
 	}},
 	// The request is well-formed, but its numbers do not work out.
 	{http.StatusUnprocessableEntity, []error{
