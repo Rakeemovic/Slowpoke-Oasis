@@ -149,6 +149,32 @@ func TestCheckoutPreview(t *testing.T) {
 	}
 }
 
+// B4: the cart lists the defaults, also for free text without price or category.
+func TestShoppingCart(t *testing.T) {
+	sc := newCheckoutScene(t)
+	rec := doToken(t, sc.h, http.MethodGet, "/me/shopping-trip/cart", sc.bobToken, nil)
+	expectStatus(t, "cart", rec.Code, http.StatusOK)
+	var items []cartItemResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &items); err != nil {
+		t.Fatal(err)
+	}
+	if len(items) != 3 {
+		t.Fatalf("items: %+v", items)
+	}
+	rice, candles, pen := items[0], items[1], items[2]
+	if rice.ItemID != sc.rice || rice.Name != "Rice" || rice.LedgerID != sc.householdLedger || !rice.OneProduct ||
+		rice.EstimateCents == nil || *rice.EstimateCents != 240 || rice.CategoryID == nil || rice.Spontaneous {
+		t.Errorf("rice: %+v", rice)
+	}
+	if candles.Name != "Candles" || candles.ArticleID != nil || candles.CategoryID != nil || candles.EstimateCents != nil ||
+		candles.OneProduct {
+		t.Errorf("candles: %+v", candles)
+	}
+	if pen.LedgerID != sc.personalLedger || !pen.Spontaneous {
+		t.Errorf("pen: %+v", pen)
+	}
+}
+
 // B8-B12: finishing books the preview's bookings, advances the household's
 // part from the personal ledger and takes the bought items off the lists.
 func TestFinishShoppingTrip(t *testing.T) {
