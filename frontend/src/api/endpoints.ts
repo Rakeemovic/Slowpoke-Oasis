@@ -39,6 +39,7 @@ import type {
   ShoppingItemInput,
   ShoppingList,
   ShoppingListChange,
+  ShoppingTrip,
   Subtask,
   Task,
   TaskCategory,
@@ -397,6 +398,15 @@ export const shopping = {
     request<void>("PATCH", `${shoppingPath(householdId)}/${enc(listId)}/items/${enc(itemId)}`, change),
   removeItem: (householdId: string | undefined, listId: string, itemId: string) =>
     request<void>("DELETE", `${shoppingPath(householdId)}/${enc(listId)}/items/${enc(itemId)}`),
+  /** `in_cart` only while shopping the item's list (S11); `open` and `unavailable` any time. */
+  setItemState: (householdId: string | undefined, listId: string, itemId: string, state: ShoppingItem["state"]) =>
+    request<void>("PATCH", `${shoppingPath(householdId)}/${enc(listId)}/items/${enc(itemId)}`, { state }),
+
+  /** The open trip; 404 without one. */
+  trip: () => request<ShoppingTrip>("GET", "/me/shopping-trip"),
+  startTrip: (listIds: string[]) => request<{ id: string }>("POST", "/me/shopping-trip", { list_ids: listIds }),
+  /** Puts the user's cart back on the lists and books nothing (B3). */
+  cancelTrip: () => request<void>("DELETE", "/me/shopping-trip"),
 };
 
 function shoppingPath(householdId?: string) {

@@ -23,7 +23,7 @@ import { loadMyLedgers } from "@/lib/ledgers";
 import { useLexicon } from "@/lib/lexicon";
 import { lastCaptureType, storeCaptureType, type CaptureType } from "@/lib/quests";
 import { forceRefresh } from "@/lib/refresh";
-import { activeLists, listToOpen, loadShoppingScopes, type OpenList } from "@/lib/shopping";
+import { activeLists, listToOpen, loadShoppingScopes, loadTrip, type OpenList } from "@/lib/shopping";
 import { cn } from "@/lib/utils";
 
 /**
@@ -196,15 +196,18 @@ function ExpenseCapture({ openLedgerId, onDone }: { openLedgerId?: string; onDon
   );
 }
 
+const loadCaptureLists = () => Promise.all([loadShoppingScopes(), loadTrip()]);
+
 /**
  * Adds a shopping item in three taps: "+", the name, Save. It goes to the
- * list the Shopping module shows (or would open); the line under the fields
+ * list the Shopping module shows (or would open), during a trip to one of its
+ * lists, so it counts as added in the shop (B2); the line under the fields
  * picks another list of any scope. The amount is optional; the aisle waits
  * for the edit screen.
  */
 function ItemCapture({ onDone }: { onDone: () => void }) {
-  // loadShoppingScopes is defined outside the component, so it is stable without useCallback.
-  const { data, error, reload } = useLoader(loadShoppingScopes);
+  // loadCaptureLists is defined outside the component, so it is stable without useCallback.
+  const { data, error, reload } = useLoader(loadCaptureLists);
   const [pickedId, setPickedId] = useState<string>();
   const [text, setText] = useState("");
   const [note, setNote] = useState("");
@@ -219,8 +222,9 @@ function ItemCapture({ onDone }: { onDone: () => void }) {
       </View>
     );
   }
-  const lists = activeLists(data);
-  const target = lists.find((l) => l.list.id === pickedId) ?? listToOpen(data);
+  const [scopes, trip] = data;
+  const lists = activeLists(scopes);
+  const target = lists.find((l) => l.list.id === pickedId) ?? listToOpen(scopes, trip);
   if (!target) {
     return <ErrorMessage message="There is no shopping list to add to." />;
   }

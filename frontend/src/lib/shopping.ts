@@ -1,5 +1,6 @@
+import { ApiError } from "@/api/client";
 import { households, shopping } from "@/api/endpoints";
-import type { Aisle, ShoppingList } from "@/api/types";
+import type { Aisle, ShoppingItem, ShoppingList, ShoppingTrip } from "@/api/types";
 import { readDeviceValue, storeDeviceValue } from "@/lib/device-storage";
 
 /** Where shopping lists live: a household, or the user alone (rule S1). */
@@ -46,12 +47,70 @@ export function storeLastShoppingList(listId: string): void {
 /**
  * The list the module and the "+" sheet start with: the one used last on this
  * device while it is still active and the user's, else the first default list,
- * which is a household's when the user has one.
+ * which is a household's when the user has one. During a trip only its lists
+ * count, so items added in the shop land on a list being shopped.
  */
-export function listToOpen(scopes: ShoppingScope[]): OpenList | undefined {
-  const lists = activeLists(scopes);
+export function listToOpen(scopes: ShoppingScope[], trip?: ShoppingTrip | null): OpenList | undefined {
+  const all = activeLists(scopes);
+  const lists = trip ? all.filter((l) => trip.lists.some((t) => t.id === l.list.id)) : all;
   const last = readDeviceValue(KEY);
   return lists.find((l) => l.list.id === last) ?? lists.find((l) => l.list.is_default) ?? lists[0];
+}
+
+/** The open shopping trip, or null without one. */
+export async function loadTrip(): Promise<ShoppingTrip | null> {
+  try {
+    return await shopping.trip();
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 404) {
+      return null;
+    }
+    throw e;
+  }
+}
+
+/** The lists a new trip starts with: every scope's default list (B1). */
+export function defaultTripLists(scopes: ShoppingScope[]): string[] {
+  return activeLists(scopes)
+    .filter((l) => l.list.is_default)
+    .map((l) => l.list.id);
+}
+
+/** An item of a trip list, with what it takes to change it and to mark it. */
+export interface TripItem extends ShoppingItem {
+  listId: string;
+  householdId?: string;
+  /** The household's name, or "Me". */
+  marker: string;
+}
+
+/** The items of every list of the trip. */
+export async function loadTripItems(trip: ShoppingTrip, scopes: ShoppingScope[]): Promise<TripItem[]> {
+  const perList = await Promise.all(
+    trip.lists.map(async (list) => {
+      const householdId = list.household_id ?? undefined;
+      const marker = householdId ? (scopes.find((s) => s.householdId === householdId)?.name ?? "Household") : "Me";
+      const items = await shopping.items(householdId, list.id);
+      return items.map((item) => ({ ...item, listId: list.id, householdId, marker }));
+    }),
+  );
+  return perList.flat();
+}
+
+/**
+ * The open items by aisle in walking order (rule C4), alphabetical inside an
+ * aisle; items without an aisle join "Other" at the end.
+ */
+export function aisleGroups(items: TripItem[]): { aisle: Aisle; label: string; items: TripItem[] }[] {
+  return AISLES.map(({ value, label }) => ({
+    aisle: value,
+    label,
+    items: items.filter((i) => (i.aisle ?? "other") === value).sort(byText),
+  })).filter((g) => g.items.length > 0);
+}
+
+export function byText(a: { free_text: string }, b: { free_text: string }): number {
+  return a.free_text.localeCompare(b.free_text);
 }
 
 /** The fixed aisles in walking order (rule C4) with their labels. */

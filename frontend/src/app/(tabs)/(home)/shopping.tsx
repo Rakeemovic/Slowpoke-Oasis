@@ -1,5 +1,5 @@
 import { Stack } from "expo-router";
-import { ShoppingBasket } from "lucide-react-native";
+import { ShoppingBasket, ShoppingCart } from "lucide-react-native";
 import { useCallback, useState } from "react";
 
 import { shopping } from "@/api/endpoints";
@@ -10,7 +10,12 @@ import { HeaderActions } from "@/components/header-actions";
 import { ListRow, ListSection } from "@/components/list";
 import { Screen } from "@/components/screen";
 import { ShoppingListSwitch } from "@/components/shopping-list-switch";
+import { ShoppingTripView } from "@/components/shopping-trip-view";
+import { StartTripSheet } from "@/components/start-trip-sheet";
+import { Button } from "@/components/ui/button";
+import { Icon } from "@/components/ui/icon";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Text } from "@/components/ui/text";
 import { useLoader } from "@/hooks/use-loader";
 import { moduleHue } from "@/lib/hues";
 import { useLexicon } from "@/lib/lexicon";
@@ -19,43 +24,73 @@ import {
   aisleLabel,
   listToOpen,
   loadShoppingScopes,
+  loadTrip,
   storeLastShoppingList,
   type OpenList,
 } from "@/lib/shopping";
 
 const HUE = moduleHue("shopping");
 
+// Loaded outside the component, so the loader stays stable without useCallback.
+const loadModule = () => Promise.all([loadShoppingScopes(), loadTrip()]);
+
 /**
- * The Shopping module: one list at a time, the one used last on this device,
- * else a household's default list. The name on top switches to another list
- * of any scope. Items come in through the "+" below; tapping one edits it.
+ * The Shopping module. Without a trip it shows one list at a time, the one
+ * used last on this device, else a household's default list; the name on top
+ * switches to another list of any scope. Items come in through the "+" below;
+ * tapping one edits it. "Go shopping" starts a trip, and while one is open the
+ * module shows shopping mode instead.
  */
 export default function ShoppingScreen() {
   const { t } = useLexicon();
-  const scopes = useLoader(loadShoppingScopes);
+  const { data, error, loading, reload } = useLoader(loadModule);
   const [picked, setPicked] = useState<string>();
-
-  const open = scopes.data && (activeLists(scopes.data).find((l) => l.list.id === picked) ?? listToOpen(scopes.data));
+  const [starting, setStarting] = useState(false);
 
   function pick(listId: string) {
     storeLastShoppingList(listId);
     setPicked(listId);
   }
 
+  function content() {
+    if (!data) {
+      return (
+        <>
+          {loading && <Skeleton className="h-40 rounded-2xl" />}
+          <ErrorMessage message={error} onRetry={reload} />
+        </>
+      );
+    }
+    const [scopes, trip] = data;
+    if (trip) {
+      return <ShoppingTripView trip={trip} scopes={scopes} onEnded={() => void reload()} />;
+    }
+    const open = activeLists(scopes).find((l) => l.list.id === picked) ?? listToOpen(scopes);
+    return (
+      <>
+        {open && <ShoppingListSwitch open={open} scopes={scopes} onPick={pick} />}
+        <Button onPress={() => setStarting(true)}>
+          <Icon as={ShoppingCart} size={18} className="text-primary-foreground" />
+          <Text>Go shopping</Text>
+        </Button>
+        {open && <ListItems open={open} />}
+        <StartTripSheet
+          open={starting}
+          scopes={scopes}
+          onClose={() => setStarting(false)}
+          onStarted={() => {
+            setStarting(false);
+            void reload();
+          }}
+        />
+      </>
+    );
+  }
+
   return (
     <Screen>
       <Stack.Screen options={{ title: t("market"), headerRight: () => <HeaderActions /> }} />
-      {open && scopes.data ? (
-        <>
-          <ShoppingListSwitch open={open} scopes={scopes.data} onPick={pick} />
-          <ListItems open={open} />
-        </>
-      ) : (
-        <>
-          {scopes.loading && <Skeleton className="h-40 rounded-2xl" />}
-          <ErrorMessage message={scopes.error} onRetry={scopes.reload} />
-        </>
-      )}
+      {content()}
     </Screen>
   );
 }
