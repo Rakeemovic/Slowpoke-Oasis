@@ -58,6 +58,7 @@ const TERMS = {
   campfire: { game: "Campfire", neutral: "Weekly check-in" },
   weeklyRest: { game: "Weekly rest", neutral: "Weekly check-in" },
   homecoming: { game: "Homecoming", neutral: "Week complete" },
+  weeklyPath: { game: "Weekly path", neutral: "This week's intentions" },
   guildChest: { game: "Guild chest", neutral: "Household fund" },
   sharedJourney: { game: "Shared journey", neutral: "Household goals" },
   guildCard: { game: "Guild card", neutral: "Household card" },

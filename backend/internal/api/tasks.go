@@ -212,6 +212,15 @@ type todayResponse struct {
 	// when there is nothing to offer.
 	CarryOver *carryOverResponse `json:"carry_over"`
 	Streak    streakResponse     `json:"streak"`
+	// WeeklyRest says whether the weekly rest is open and holds this week's
+	// path (rules Q31, Q33).
+	WeeklyRest weeklyRestState `json:"weekly_rest"`
+}
+
+// weeklyRestState is what Today shows of the weekly rest.
+type weeklyRestState struct {
+	Due  bool     `json:"due"`
+	Path []string `json:"path"`
 }
 
 // streakResponse is the weekly streak (rules Q28-Q30): weeks done in a row,
@@ -276,7 +285,8 @@ func (s *Server) todayView(w http.ResponseWriter, r *http.Request) {
 	resp := todayResponse{Date: list.Date, Main: taskResponses(list.Main), Quick: taskResponses(list.Quick),
 		Routines:    taskResponses(list.Routines),
 		MaxOpenMain: tasks.MaxOpenMainQuests,
-		Streak:      streakResponse{Weeks: list.Streak.Weeks, Resting: list.Streak.Resting, WeekDone: list.Streak.WeekDone}}
+		Streak:      streakResponse{Weeks: list.Streak.Weeks, Resting: list.Streak.Resting, WeekDone: list.Streak.WeekDone},
+		WeeklyRest:  weeklyRestState{Due: list.WeeklyRest.Due, Path: list.WeeklyRest.Path}}
 	for _, t := range list.Main {
 		if t.DoneAt == "" {
 			resp.OpenMain++

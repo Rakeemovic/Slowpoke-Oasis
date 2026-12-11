@@ -62,6 +62,7 @@ func RemoveUserData(ctx context.Context, tx *sql.Tx, userID string) error {
 		`DELETE FROM task WHERE user_id = ?`,
 		`DELETE FROM routine WHERE user_id = ?`,
 		`DELETE FROM rest_week WHERE user_id = ?`,
+		`DELETE FROM weekly_rest WHERE user_id = ?`,
 		`DELETE FROM task_category WHERE user_id = ?`,
 	} {
 		if _, err := tx.ExecContext(ctx, q, userID); err != nil {

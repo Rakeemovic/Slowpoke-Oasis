@@ -28,6 +28,8 @@ type TodayList struct {
 	Routines []Task
 	// Streak is the weekly streak in the week of Date (rule Q28).
 	Streak Streak
+	// WeeklyRest is the weekly rest of Date, without its report (rule Q31).
+	WeeklyRest WeeklyRest
 }
 
 // taskState is what the rules for Today need to know about a stored task.
@@ -182,6 +184,10 @@ func (s *Store) Today(ctx context.Context, userID, today string, now time.Time) 
 		return TodayList{}, err
 	}
 	list.Streak, err = s.Streak(ctx, userID, today)
+	if err != nil {
+		return TodayList{}, err
+	}
+	list.WeeklyRest, err = loadWeeklyRest(ctx, s.db, userID, today)
 	return list, err
 }
 

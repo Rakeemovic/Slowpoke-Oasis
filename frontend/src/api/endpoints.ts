@@ -42,6 +42,7 @@ import type {
   TodayView,
   Transaction,
   TransactionChange,
+  WeeklyRest,
   WeeklyReview,
 } from "@/api/types";
 
@@ -335,6 +336,13 @@ export const tasks = {
   /** Marks the week of `date` as a rest week, which pauses the streak (rule Q29), or takes it off. */
   setResting: (resting: boolean, date: string) =>
     request<void>("PUT", `/me/rest-week?date=${enc(date)}`, { resting }),
+
+  /** The weekly rest of date with its campfire report (rule Q31). */
+  weeklyRest: (date: string) => request<WeeklyRest>("GET", `/me/weekly-rest?date=${enc(date)}`),
+
+  /** Completes the open weekly rest with up to 3 intentions; pays 2 coins (rules Q32, Q33). */
+  completeWeeklyRest: (date: string, path: string[]) =>
+    request<Paid>("POST", `/me/weekly-rest?date=${enc(date)}`, { path }),
 
   /** Back to the backlog. */
   takeOffToday: (taskId: string) => request<void>("DELETE", `/me/today/${enc(taskId)}`),
