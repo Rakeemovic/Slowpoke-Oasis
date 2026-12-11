@@ -8,6 +8,7 @@ import (
 	"github.com/Rakeemovic/slowpoke-oasis/backend/internal/auth"
 	"github.com/Rakeemovic/slowpoke-oasis/backend/internal/ledger"
 	"github.com/Rakeemovic/slowpoke-oasis/backend/internal/rewards"
+	"github.com/Rakeemovic/slowpoke-oasis/backend/internal/shopping"
 	"github.com/Rakeemovic/slowpoke-oasis/backend/internal/store"
 	"github.com/Rakeemovic/slowpoke-oasis/backend/internal/tasks"
 )
@@ -79,6 +80,8 @@ var statusByError = []struct {
 		tasks.ErrInvalidName,
 		tasks.ErrInvalidAttribute,
 		tasks.ErrInvalidToday,
+		shopping.ErrInvalidListName,
+		shopping.ErrInvalidDefault,
 		tasks.ErrInvalidSubtaskPoints,
 		tasks.ErrInvalidStep,
 		tasks.ErrInvalidSubtaskOrder,
@@ -102,6 +105,7 @@ var statusByError = []struct {
 		ErrCSRFHeaderMissing,
 	}},
 	{http.StatusNotFound, []error{
+		shopping.ErrListNotFound,
 		ledger.ErrLedgerNotFound,
 		ledger.ErrTransactionNotFound,
 		ledger.ErrPotNotFound,
@@ -164,6 +168,9 @@ var statusByError = []struct {
 		rewards.ErrRewardLimit,
 		rewards.ErrNotEnoughCoins,
 		rewards.ErrUndoTooLate,
+		shopping.ErrListNameUsed,
+		shopping.ErrListLimit,
+		shopping.ErrDefaultMustStayActive,
 	}},
 	{http.StatusTooManyRequests, []error{
 		auth.ErrTooManyAttempts,

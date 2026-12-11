@@ -181,6 +181,19 @@ Coins reward finished quests (issue #62); the XP they add up to make the level (
 | G10 | `POST /me/rewards/{reward}/redeem?date=` spends the price as a negative coin entry (reason `reward`), without a confirmation by anyone, as often as the balance allows; a price above the balance answers 409. It answers 201 with the redemption's `id` and the `balance` left. Redeeming never lowers XP, which only counts coins earned (G5). The entry keeps the reward's name, so a deleted reward stays in the history. | App |
 | G11 | `GET /me/redemptions?date=` lists the latest 10 redemptions, newest first, with `name`, `price`, `redeemed_on` and `can_undo`. `DELETE /me/redemptions/{redemption}?date=` takes one back and returns its coins, only on the day it was redeemed (the app's date); later answers 409. | App |
 
+## Shopping lists (`shopping_list`)
+
+The base of the shopping module (issue #132). Lists, and later articles, shops and recipes, belong to a scope: a user or a household.
+
+| ID | Rule | Enforced by |
+|---|---|---|
+| S1 | Every shopping list belongs to exactly one scope: a user (`user_id`) or a household (`household_id`), never both (CHECK). Personal lists live under `/me/shopping-lists`, household lists under `/households/{household}/shopping-lists`; a list of another scope answers 404, also through the other path. | DB, API |
+| S2 | All members of a household read and change its lists, the owner has no extra rights. Personal lists are only seen by their user. A household the user does not belong to answers 404, like an unknown one. | API |
+| S3 | A scope only references itself: items, ingredients, products and pantry items point to articles and shops of the same scope (composite foreign keys). Reserved for the catalog; lists do not reference anything yet. | DB |
+| S4 | Deleting an account removes its personal lists; deleting a household (when its last member leaves) removes the household's lists (`ON DELETE CASCADE`). | DB |
+| S5 | A list name has 1 to 50 characters after trimming and is unique among the active lists of a scope, ignoring case (409). A scope has at most 20 active lists (409); restoring an archived list counts against the limit and the name check. An archived list frees its name and will accept no items. | DB, App |
+| S6 | Every scope has exactly one default list. It is created on the first read or create, named "Shopping", and can be renamed. `PATCH … {"is_default": true}` moves the default to another active list; `false` answers 400. The default list cannot be archived (409). | DB, App |
+
 ## Permissions
 
 Every member of a household may read its ledger and book in it. Changing an existing transaction is restricted. In a household the owner is the household owner; a personal ledger is always owned by its user.

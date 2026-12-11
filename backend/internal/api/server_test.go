@@ -11,6 +11,7 @@ import (
 	"github.com/Rakeemovic/slowpoke-oasis/backend/internal/auth"
 	"github.com/Rakeemovic/slowpoke-oasis/backend/internal/ledger"
 	"github.com/Rakeemovic/slowpoke-oasis/backend/internal/rewards"
+	"github.com/Rakeemovic/slowpoke-oasis/backend/internal/shopping"
 	"github.com/Rakeemovic/slowpoke-oasis/backend/internal/store"
 	"github.com/Rakeemovic/slowpoke-oasis/backend/internal/tasks"
 )
@@ -55,7 +56,7 @@ func newTestServer(t *testing.T) *Server {
 	}
 	testTokens["u1"] = token
 
-	return NewServer(ledger.New(db), tasks.New(db), rewards.New(db), accounts)
+	return NewServer(ledger.New(db), tasks.New(db), rewards.New(db), shopping.New(db), accounts)
 }
 
 // doToken sends a request through the handler. An empty token sends no Authorization header.

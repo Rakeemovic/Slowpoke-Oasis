@@ -1,7 +1,9 @@
 package store
 
 import (
+	"context"
 	"crypto/rand"
+	"database/sql"
 	"encoding/hex"
 	"time"
 )
@@ -53,4 +55,20 @@ func PageClause(limit, offset int) (string, []any) {
 		return "", nil
 	}
 	return ` LIMIT ? OFFSET ?`, []any{limit, offset}
+}
+
+// InTx runs fn in a database transaction. The transaction is committed if fn
+// returns nil and rolled back otherwise. The database has a single
+// connection, so fn must only use tx, never db.
+func InTx(ctx context.Context, db *sql.DB, fn func(tx *sql.Tx) error) error {
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback() // no effect after a successful Commit
+
+	if err := fn(tx); err != nil {
+		return err
+	}
+	return tx.Commit()
 }

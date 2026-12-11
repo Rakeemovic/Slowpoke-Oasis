@@ -12,6 +12,7 @@ import (
 	"github.com/Rakeemovic/slowpoke-oasis/backend/internal/auth"
 	"github.com/Rakeemovic/slowpoke-oasis/backend/internal/ledger"
 	"github.com/Rakeemovic/slowpoke-oasis/backend/internal/rewards"
+	"github.com/Rakeemovic/slowpoke-oasis/backend/internal/shopping"
 	"github.com/Rakeemovic/slowpoke-oasis/backend/internal/tasks"
 )
 
@@ -22,6 +23,7 @@ type Server struct {
 	store    *ledger.Store
 	tasks    *tasks.Store
 	rewards  *rewards.Store
+	shopping *shopping.Store
 	accounts *auth.Service
 	now      func() time.Time
 	// insecureCookies drops the Secure flag from the session cookie. The zero
@@ -33,8 +35,8 @@ type Server struct {
 }
 
 // NewServer returns a Server that uses the given stores.
-func NewServer(store *ledger.Store, tasks *tasks.Store, rewards *rewards.Store, accounts *auth.Service) *Server {
-	return &Server{store: store, tasks: tasks, rewards: rewards, accounts: accounts, now: time.Now}
+func NewServer(store *ledger.Store, tasks *tasks.Store, rewards *rewards.Store, shopping *shopping.Store, accounts *auth.Service) *Server {
+	return &Server{store: store, tasks: tasks, rewards: rewards, shopping: shopping, accounts: accounts, now: time.Now}
 }
 
 // AllowInsecureCookies sends the session cookie without the Secure flag, so
@@ -111,6 +113,13 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /households/{household}/members", s.addHouseholdMember)
 	mux.HandleFunc("DELETE /households/{household}/members/{user}", s.removeHouseholdMember)
 	mux.HandleFunc("PUT /households/{household}/owner/{user}", s.transferHouseholdOwnership)
+
+	// Shopping lists, personal or of a household (rules S1-S6).
+	for _, prefix := range []string{"/me", "/households/{household}"} {
+		mux.HandleFunc("GET "+prefix+"/shopping-lists", s.listShoppingLists)
+		mux.HandleFunc("POST "+prefix+"/shopping-lists", s.createShoppingList)
+		mux.HandleFunc("PATCH "+prefix+"/shopping-lists/{list}", s.updateShoppingList)
+	}
 
 	// Ledgers and categories
 	mux.HandleFunc("POST /users/{user}/ledgers", s.createPersonalLedger)
