@@ -108,17 +108,20 @@ type shoppingItemResponse struct {
 	ID       string  `json:"id"`
 	FreeText *string `json:"free_text"`
 	// Article items (S8-S10): the amount needed is the sum of the sources'.
-	ArticleID    *string          `json:"article_id"`
-	ArticleName  *string          `json:"article_name"`
-	AmountNeeded *int64           `json:"amount_needed"`
-	Packages     *int             `json:"packages"`
-	ProductID    *string          `json:"product_id"`
-	Sources      []sourceResponse `json:"sources"`
-	QuantityNote *string          `json:"quantity_note"`
-	Aisle        *string          `json:"aisle"`
-	State        string           `json:"state"`
-	InCartBy     *string          `json:"in_cart_by"`
-	AddedBy      string           `json:"added_by"`
+	ArticleID   *string `json:"article_id"`
+	ArticleName *string `json:"article_name"`
+	// The article's unit and aisle; an item's own aisle wins (C4).
+	ArticleDimension *string          `json:"article_dimension"`
+	ArticleAisle     *string          `json:"article_aisle"`
+	AmountNeeded     *int64           `json:"amount_needed"`
+	Packages         *int             `json:"packages"`
+	ProductID        *string          `json:"product_id"`
+	Sources          []sourceResponse `json:"sources"`
+	QuantityNote     *string          `json:"quantity_note"`
+	Aisle            *string          `json:"aisle"`
+	State            string           `json:"state"`
+	InCartBy         *string          `json:"in_cart_by"`
+	AddedBy          string           `json:"added_by"`
 	// AddedDuringTrip is true for items their author added while shopping (B2).
 	AddedDuringTrip bool `json:"added_during_trip"`
 }
@@ -146,6 +149,7 @@ func (s *Server) listShoppingItems(w http.ResponseWriter, r *http.Request) {
 	for i, it := range items {
 		out[i] = shoppingItemResponse{
 			ID: it.ID, FreeText: nullIfEmpty(it.FreeText), ArticleID: nullIfEmpty(it.ArticleID), ArticleName: nullIfEmpty(it.ArticleName),
+			ArticleDimension: nullIfEmpty(it.ArticleDimension), ArticleAisle: nullIfEmpty(it.ArticleAisle),
 			AmountNeeded: it.AmountNeeded, Packages: nullIfZeroInt(it.Packages), ProductID: nullIfEmpty(it.ProductID),
 			Sources: make([]sourceResponse, len(it.Sources)), QuantityNote: nullIfEmpty(it.QuantityNote),
 			Aisle: nullIfEmpty(it.Aisle), State: it.State, InCartBy: nullIfEmpty(it.InCartBy), AddedBy: it.AddedBy,

@@ -15,7 +15,7 @@ import { Text } from "@/components/ui/text";
 import { useLoader } from "@/hooks/use-loader";
 import { errorMessage } from "@/lib/errors";
 import { moduleHue } from "@/lib/hues";
-import { aisleGroups, byText, itemName, loadTripItems, type ShoppingScope, type TripItem } from "@/lib/shopping";
+import { aisleGroups, byText, itemAmount, itemName, loadTripItems, type ShoppingScope, type TripItem } from "@/lib/shopping";
 import { cn } from "@/lib/utils";
 
 const HUE = moduleHue("shopping");
@@ -144,7 +144,7 @@ function TripItemRow({
 }) {
   const inMyCart = item.state === "in_cart" && item.in_cart_by === userId;
   const inOtherCart = item.state === "in_cart" && !inMyCart;
-  const details = [item.quantity_note, item.marker, inOtherCart && "In another cart"].filter(Boolean).join(" · ");
+  const details = [itemAmount(item), item.marker, inOtherCart && "In another cart"].filter(Boolean).join(" · ");
 
   return (
     <View className="min-h-14 flex-row items-center">

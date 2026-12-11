@@ -69,3 +69,41 @@ export function articleNamed(articles: Article[], name: string): Article | undef
   const wanted = name.trim().toLowerCase();
   return articles.find((a) => a.name.toLowerCase() === wanted);
 }
+
+/** An active article together with the scope whose catalog holds it. */
+export interface ScopedArticle {
+  article: Article;
+  householdId?: string;
+  scopeName: string;
+}
+
+/** The active articles of every scope, in the order of the scopes. */
+export async function loadAllArticles(scopes: { householdId?: string; name: string }[]): Promise<ScopedArticle[]> {
+  const perScope = await Promise.all(scopes.map((s) => shopping.articles(s.householdId)));
+  return scopes.flatMap((s, i) =>
+    perScope[i].filter((a) => !a.archived).map((article) => ({ article, householdId: s.householdId, scopeName: s.name })),
+  );
+}
+
+/**
+ * Up to five articles whose name contains the text, ignoring case: names that
+ * start with it first, each name once, preferring the target scope's article
+ * so that it is used instead of a copy.
+ */
+export function suggestArticles(all: ScopedArticle[], text: string, householdId?: string): ScopedArticle[] {
+  const wanted = text.trim().toLowerCase();
+  if (!wanted) {
+    return [];
+  }
+  const rank = (s: ScopedArticle) =>
+    (s.article.name.toLowerCase().startsWith(wanted) ? 0 : 2) + (s.householdId === householdId ? 0 : 1);
+  const seen = new Set<string>();
+  return all
+    .filter((s) => s.article.name.toLowerCase().includes(wanted))
+    .sort((a, b) => rank(a) - rank(b) || a.article.name.localeCompare(b.article.name))
+    .filter((s) => {
+      const name = s.article.name.toLowerCase();
+      return !seen.has(name) && seen.add(name);
+    })
+    .slice(0, 5);
+}

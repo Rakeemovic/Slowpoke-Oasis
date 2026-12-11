@@ -778,6 +778,9 @@ export interface ShoppingItem {
   free_text: string | null;
   article_id: string | null;
   article_name: string | null;
+  article_dimension: Dimension | null;
+  /** The article's aisle; the item's own `aisle` wins. */
+  article_aisle: Aisle | null;
   /** Sum of the sources' amounts in the article's base unit (S10). */
   amount_needed: number | null;
   packages: number | null;

@@ -50,8 +50,11 @@ type Item struct {
 	ID        string
 	FreeText  string
 	ArticleID string
-	// ArticleName is the article's name, empty for free text.
-	ArticleName string
+	// ArticleName, ArticleDimension and ArticleAisle describe the article,
+	// empty for free text. The item's own Aisle wins over the article's.
+	ArticleName      string
+	ArticleDimension string
+	ArticleAisle     string
 	// AmountNeeded is the sum of the sources' amounts in the article's base
 	// unit, nil without any (rule S10).
 	AmountNeeded *int64
@@ -107,7 +110,8 @@ func (s *Store) Items(ctx context.Context, sc Scope, listID string) ([]Item, err
 			return err
 		}
 		rows, err := tx.QueryContext(ctx, `
-			SELECT i.id, coalesce(i.free_text, ''), coalesce(i.article_id, ''), coalesce(a.name, ''), i.amount_needed,
+			SELECT i.id, coalesce(i.free_text, ''), coalesce(i.article_id, ''), coalesce(a.name, ''),
+			       coalesce(a.dimension, ''), coalesce(a.aisle, ''), i.amount_needed,
 			       coalesce(i.packages, 0), coalesce(i.product_id, ''), coalesce(i.quantity_note, ''), coalesce(i.aisle, ''),
 			       i.state, coalesce(i.in_cart_by, ''), i.added_by, i.added_during_trip
 			FROM shopping_item i LEFT JOIN article a ON a.id = i.article_id
@@ -119,7 +123,7 @@ func (s *Store) Items(ctx context.Context, sc Scope, listID string) ([]Item, err
 		index := map[string]int{}
 		for rows.Next() {
 			var it Item
-			if err := rows.Scan(&it.ID, &it.FreeText, &it.ArticleID, &it.ArticleName, &it.AmountNeeded, &it.Packages,
+			if err := rows.Scan(&it.ID, &it.FreeText, &it.ArticleID, &it.ArticleName, &it.ArticleDimension, &it.ArticleAisle, &it.AmountNeeded, &it.Packages,
 				&it.ProductID, &it.QuantityNote, &it.Aisle,
 				&it.State, &it.InCartBy, &it.AddedBy, &it.AddedDuringTrip); err != nil {
 				rows.Close()

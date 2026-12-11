@@ -106,7 +106,7 @@ export function aisleGroups(items: TripItem[]): { aisle: Aisle; label: string; i
   return AISLES.map(({ value, label }) => ({
     aisle: value,
     label,
-    items: items.filter((i) => (i.aisle ?? "other") === value).sort(byText),
+    items: items.filter((i) => (itemAisle(i) ?? "other") === value).sort(byText),
   })).filter((g) => g.items.length > 0);
 }
 
@@ -117,6 +117,24 @@ export function byText(a: ShoppingItem, b: ShoppingItem): number {
 /** What an item is called: its free text or its article's name. */
 export function itemName(item: ShoppingItem): string {
   return item.free_text ?? item.article_name ?? "";
+}
+
+/** The item's own aisle, else its article's. */
+export function itemAisle(item: ShoppingItem): Aisle | null {
+  return item.aisle ?? item.article_aisle;
+}
+
+/** "2 l" for free text; "500 g · 2 packages" for an article item; empty without either. */
+export function itemAmount(item: ShoppingItem): string {
+  if (!item.article_dimension) {
+    return item.quantity_note ?? "";
+  }
+  return [
+    item.amount_needed !== null && formatPackage(item.amount_needed, item.article_dimension),
+    item.packages !== null && (item.packages === 1 ? "1 package" : `${item.packages} packages`),
+  ]
+    .filter(Boolean)
+    .join(" · ");
 }
 
 /** The fixed aisles in walking order (rule C4) with their labels. */

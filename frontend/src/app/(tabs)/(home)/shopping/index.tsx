@@ -19,6 +19,8 @@ import { moduleHue } from "@/lib/hues";
 import {
   activeLists,
   aisleLabel,
+  itemAisle,
+  itemAmount,
   itemName,
   listToOpen,
   loadShoppingScopes,
@@ -132,7 +134,8 @@ function ListItems({ open }: { open: OpenList }) {
 
 /** "2 l · Dairy", or nothing without quantity and aisle. */
 function itemDetails(item: ShoppingItem): string | undefined {
-  const parts = [item.quantity_note, item.aisle && aisleLabel(item.aisle)].filter(Boolean);
+  const aisle = itemAisle(item);
+  const parts = [itemAmount(item), aisle && aisleLabel(aisle)].filter(Boolean);
   return parts.length ? parts.join(" · ") : undefined;
 }
 
