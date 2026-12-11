@@ -62,6 +62,8 @@ type NewTransaction struct {
 	// recurring payment that this expense pays (rule R6). Both or neither.
 	RecurringPaymentID string
 	RecurringDueOn     string
+	// ShoppingTripID names the shopping trip that booked this expense (B13).
+	ShoppingTripID string
 }
 
 // Validate checks the rules that do not need the database (X1–X4, X8, X9,
@@ -157,40 +159,56 @@ func (s *Store) CreateTransactionWithTopUp(ctx context.Context, in NewTransactio
 }
 
 func (s *Store) createTransaction(ctx context.Context, in NewTransaction, topUp bool, now time.Time) (string, int64, error) {
-	if err := in.Validate(); err != nil {
-		return "", 0, err
-	}
 	var id string
 	var toppedUp int64
 	err := s.inTx(ctx, func(tx *sql.Tx) error {
 		var err error
-		if in.PotID, err = resolvePot(ctx, tx, in.LedgerID, in.PotID); err != nil {
-			return err
-		}
-		if err := checkNewTransaction(ctx, tx, in); err != nil {
-			return err
-		}
-		if topUp {
-			if toppedUp, err = topUpReserve(ctx, tx, in, in.PotID, now); err != nil {
-				return err
-			}
-		}
-		guard, err := guardReserves(ctx, tx, in.PotID)
-		if err != nil {
-			return err
-		}
-		if id, err = insertTransaction(ctx, tx, in, now); err != nil {
-			return err
-		}
-		if err := syncRoundUp(ctx, tx, in.LedgerID, id, now); err != nil {
-			return err
-		}
-		return guard.check(ctx, tx)
+		id, toppedUp, err = createTransactionTx(ctx, tx, in, topUp, now)
+		return err
 	})
 	if err != nil {
 		return "", 0, err
 	}
 	return id, toppedUp, nil
+}
+
+// CreateTransactionTx books like CreateTransaction inside the caller's
+// database transaction, for other packages that book as part of their own
+// change (a finished shopping trip, B10).
+func CreateTransactionTx(ctx context.Context, tx *sql.Tx, in NewTransaction, now time.Time) (string, error) {
+	id, _, err := createTransactionTx(ctx, tx, in, false, now)
+	return id, err
+}
+
+func createTransactionTx(ctx context.Context, tx *sql.Tx, in NewTransaction, topUp bool, now time.Time) (string, int64, error) {
+	if err := in.Validate(); err != nil {
+		return "", 0, err
+	}
+	var err error
+	if in.PotID, err = resolvePot(ctx, tx, in.LedgerID, in.PotID); err != nil {
+		return "", 0, err
+	}
+	if err := checkNewTransaction(ctx, tx, in); err != nil {
+		return "", 0, err
+	}
+	var toppedUp int64
+	if topUp {
+		if toppedUp, err = topUpReserve(ctx, tx, in, in.PotID, now); err != nil {
+			return "", 0, err
+		}
+	}
+	guard, err := guardReserves(ctx, tx, in.PotID)
+	if err != nil {
+		return "", 0, err
+	}
+	id, err := insertTransaction(ctx, tx, in, now)
+	if err != nil {
+		return "", 0, err
+	}
+	if err := syncRoundUp(ctx, tx, in.LedgerID, id, now); err != nil {
+		return "", 0, err
+	}
+	return id, toppedUp, guard.check(ctx, tx)
 }
 
 // checkNewTransaction checks the rules of a new transaction that need the
@@ -225,12 +243,12 @@ func insertTransaction(ctx context.Context, tx *sql.Tx, in NewTransaction, now t
 		INSERT INTO transactions
 			(id, ledger_id, user_id, type, category_id, pot_id, counterpart_pot_id,
 			 amount_cents, booked_on, note, is_spontaneous,
-			 recurring_payment_id, recurring_due_on, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			 recurring_payment_id, recurring_due_on, shopping_trip_id, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		id, in.LedgerID, in.UserID, in.Type,
 		nullIfEmpty(in.CategoryID), in.PotID, nullIfEmpty(in.CounterpartPotID),
 		in.storedAmount(), in.BookedOn, nullIfEmpty(in.Note), in.IsSpontaneous,
-		nullIfEmpty(in.RecurringPaymentID), nullIfEmpty(in.RecurringDueOn), ts, ts,
+		nullIfEmpty(in.RecurringPaymentID), nullIfEmpty(in.RecurringDueOn), nullIfEmpty(in.ShoppingTripID), ts, ts,
 	)
 	if store.IsUniqueViolation(err) {
 		// Another booking for the same occurrence came first (rule R6).

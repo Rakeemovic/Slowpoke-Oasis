@@ -34,50 +34,59 @@ type LinkedTransfer struct {
 //
 // The caller must check that the user may access both ledgers.
 func (s *Store) CreateLinkedTransfer(ctx context.Context, in LinkedTransfer, now time.Time) (string, string, error) {
+	var outID, inID string
+	err := s.inTx(ctx, func(tx *sql.Tx) error {
+		var err error
+		outID, inID, err = CreateLinkedTransferTx(ctx, tx, in, now)
+		return err
+	})
+	if err != nil {
+		return "", "", err
+	}
+	return outID, inID, nil
+}
+
+// CreateLinkedTransferTx books like CreateLinkedTransfer inside the caller's
+// database transaction (a shopper's advance for a household, B8).
+func CreateLinkedTransferTx(ctx context.Context, tx *sql.Tx, in LinkedTransfer, now time.Time) (string, string, error) {
 	if in.FromLedgerID == in.ToLedgerID {
 		return "", "", ErrSameLedger
 	}
 	if err := validateBooking(in.AmountCents, in.BookedOn, in.Note); err != nil {
 		return "", "", err
 	}
-
 	outID, inID := newID(), newID()
 	ts := timestamp(now)
-
-	err := s.inTx(ctx, func(tx *sql.Tx) error {
-		// insertLeg books one side. The legs reference each other, so the
-		// foreign keys between them are only checked at commit.
-		insertLeg := func(id, linkedID, ledgerID, potID string, typ TxType, amount int64) error {
-			potID, err := resolvePot(ctx, tx, ledgerID, potID)
-			if err != nil {
-				return err
-			}
-			if err := ensurePotActive(ctx, tx, ledgerID, potID); err != nil {
-				return err
-			}
-			guard, err := guardReserves(ctx, tx, potID) // rule R12
-			if err != nil {
-				return err
-			}
-			_, err = tx.ExecContext(ctx, `
-				INSERT INTO transactions (id, ledger_id, user_id, type, pot_id, amount_cents,
-				                          booked_on, note, created_at, updated_at, linked_transaction_id)
-				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-				id, ledgerID, in.UserID, typ, potID, amount,
-				in.BookedOn, nullIfEmpty(in.Note), ts, ts, linkedID,
-			)
-			if err != nil {
-				return err
-			}
-			return guard.check(ctx, tx)
-		}
-
-		if err := insertLeg(outID, inID, in.FromLedgerID, in.FromPotID, TypeTransferOut, -in.AmountCents); err != nil {
+	// insertLeg books one side. The legs reference each other, so the
+	// foreign keys between them are only checked at commit.
+	insertLeg := func(id, linkedID, ledgerID, potID string, typ TxType, amount int64) error {
+		potID, err := resolvePot(ctx, tx, ledgerID, potID)
+		if err != nil {
 			return err
 		}
-		return insertLeg(inID, outID, in.ToLedgerID, in.ToPotID, TypeTransferIn, in.AmountCents)
-	})
-	if err != nil {
+		if err := ensurePotActive(ctx, tx, ledgerID, potID); err != nil {
+			return err
+		}
+		guard, err := guardReserves(ctx, tx, potID) // rule R12
+		if err != nil {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, `
+			INSERT INTO transactions (id, ledger_id, user_id, type, pot_id, amount_cents,
+			                          booked_on, note, created_at, updated_at, linked_transaction_id)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			id, ledgerID, in.UserID, typ, potID, amount,
+			in.BookedOn, nullIfEmpty(in.Note), ts, ts, linkedID,
+		)
+		if err != nil {
+			return err
+		}
+		return guard.check(ctx, tx)
+	}
+	if err := insertLeg(outID, inID, in.FromLedgerID, in.FromPotID, TypeTransferOut, -in.AmountCents); err != nil {
+		return "", "", err
+	}
+	if err := insertLeg(inID, outID, in.ToLedgerID, in.ToPotID, TypeTransferIn, in.AmountCents); err != nil {
 		return "", "", err
 	}
 	return outID, inID, nil
