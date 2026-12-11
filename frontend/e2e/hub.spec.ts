@@ -22,10 +22,10 @@ test("the hub leads to every module and to search", async ({ page }) => {
     await expect(page.getByRole("heading", { name: "Quests", exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "Pick from backlog" })).toBeVisible();
   });
-  await visit(page, "Shopping", async () => {
-    await expect(page.getByRole("heading", { name: "Shopping", exact: true })).toBeVisible();
+  await visit(page, "Market", async () => {
+    await expect(page.getByRole("heading", { name: "Market", exact: true })).toBeVisible();
     await expect(moduleTile(page, "Money")).toBeHidden();
-    await expect(page.getByText("Coming soon", { exact: true }).filter({ visible: true })).toBeVisible();
+    await expect(page.getByText("Nothing on this list yet")).toBeVisible();
   });
   await visit(page, "Oasis", async () => {
     await expect(page.getByRole("heading", { name: "Teahouse", exact: true })).toBeVisible();
@@ -46,6 +46,8 @@ test("the tiles use plain words without game terms", async ({ page }) => {
   await expect(moduleTile(page, "Tasks")).toContainText("0 points");
   await expect(moduleTile(page, "Tasks")).toContainText("Level 1 · Stage 1");
   await expect(moduleTile(page, "Home")).toBeVisible();
+  await expect(moduleTile(page, "Shopping")).toBeVisible();
   await expect(moduleTile(page, "Quests")).toHaveCount(0);
+  await expect(moduleTile(page, "Market")).toHaveCount(0);
   await expect(moduleTile(page, "Oasis")).toHaveCount(0);
 });

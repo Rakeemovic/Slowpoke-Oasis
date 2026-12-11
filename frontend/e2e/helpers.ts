@@ -328,3 +328,34 @@ export function bar(page: Page, name: string): Locator {
 function escape(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
+
+/** Opens the Shopping module ("Market" with game terms) from the hub on the list it opens with. */
+export async function openShopping(page: Page): Promise<void> {
+  await page.getByRole("tab", { name: "Home", exact: true }).click();
+  await moduleTile(page, "Market").click();
+  await expect(shoppingListSwitch(page)).toBeVisible();
+}
+
+/** The button naming the open shopping list and its scope; it opens the list switch. */
+export function shoppingListSwitch(page: Page, list?: string, scope?: string): Locator {
+  const label = list && scope ? new RegExp(`^${escape(list)}, ${escape(scope)}, switch list$`) : /, switch list$/;
+  return page.getByRole("button", { name: label }).filter({ visible: true });
+}
+
+/** An item on the open shopping list; its name starts the row's link. */
+export function shoppingItem(page: Page, text: string): Locator {
+  return page.getByRole("link", { name: new RegExp(`^${escape(text)}`) }).filter({ visible: true });
+}
+
+/** Adds a shopping item through the "+" sheet to the list it preselects. */
+export async function addShoppingItem(page: Page, text: string, amount?: string): Promise<void> {
+  await page.getByRole("button", { name: "Add", exact: true }).click();
+  await page.getByRole("dialog").getByRole("tab", { name: "Item", exact: true }).click();
+  const sheet = page.getByRole("dialog", { name: "Add item" });
+  await sheet.getByLabel("Item", { exact: true }).fill(text);
+  if (amount) {
+    await sheet.getByLabel("Amount (optional)").fill(amount);
+  }
+  await sheet.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(sheet).toBeHidden();
+}

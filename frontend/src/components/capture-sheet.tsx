@@ -1,13 +1,14 @@
 import { useGlobalSearchParams, useSegments } from "expo-router";
-import { ShoppingBasket, Swords, Wallet, type LucideIcon } from "lucide-react-native";
+import { ChevronDown, ChevronUp, ShoppingBasket, Swords, Wallet, type LucideIcon } from "lucide-react-native";
 import { useState } from "react";
 import { ActivityIndicator, Pressable, View } from "react-native";
 import { toast } from "sonner-native";
 
-import { tasks } from "@/api/endpoints";
+import { shopping, tasks } from "@/api/endpoints";
 
 import { BookingForm } from "@/components/booking-form";
 import { BottomSheet } from "@/components/bottom-sheet";
+import { ChoicePicker } from "@/components/choice-picker";
 import { ErrorMessage } from "@/components/error-message";
 import { FormField } from "@/components/form-field";
 import { QuestSizePicker } from "@/components/quest-size-picker";
@@ -22,12 +23,13 @@ import { loadMyLedgers } from "@/lib/ledgers";
 import { useLexicon } from "@/lib/lexicon";
 import { lastCaptureType, storeCaptureType, type CaptureType } from "@/lib/quests";
 import { forceRefresh } from "@/lib/refresh";
+import { activeLists, listToOpen, loadShoppingScopes, type OpenList } from "@/lib/shopping";
 import { cn } from "@/lib/utils";
 
 /**
  * The sheet behind the "+" in the bottom bar: the one place to capture
- * something new. Tabs choose what: an expense or income, or a quest
- * (shopping items come with their module). Inside a module the sheet starts
+ * something new. Tabs choose what: an expense or income, a quest or a
+ * shopping item. Inside a module the sheet starts
  * with its type, elsewhere with the type captured last on this device.
  * Inside a ledger it books into that ledger, elsewhere into the personal
  * ledger; the line under the amount changes that.
@@ -38,7 +40,15 @@ export function CaptureSheet({ open, onClose }: { open: boolean; onClose: () => 
   const segments: string[] = useSegments();
   // null until the user picks a tab; then the pick holds until the sheet closes.
   const [picked, setPicked] = useState<CaptureType | null>(null);
-  const type = picked ?? (segments.includes("quests") ? "quest" : openLedgerId ? "expense" : lastCaptureType());
+  const type =
+    picked ??
+    (segments.includes("quests")
+      ? "quest"
+      : segments.includes("shopping")
+        ? "item"
+        : openLedgerId
+          ? "expense"
+          : lastCaptureType());
 
   function close() {
     setPicked(null);
@@ -52,7 +62,7 @@ export function CaptureSheet({ open, onClose }: { open: boolean; onClose: () => 
     close();
   }
 
-  const title = type === "quest" ? `Add ${t("quest").toLowerCase()}` : "Add transaction";
+  const title = type === "quest" ? `Add ${t("quest").toLowerCase()}` : type === "item" ? "Add item" : "Add transaction";
   return (
     <BottomSheet open={open} onClose={close} title={title}>
       <View className="gap-2">
@@ -60,13 +70,13 @@ export function CaptureSheet({ open, onClose }: { open: boolean; onClose: () => 
         <View role="tablist" aria-label="What to add" className="flex-row flex-wrap gap-2">
           <TypeChip module="money" icon={Wallet} label="Expense" active={type === "expense"} onPress={() => setPicked("expense")} />
           <TypeChip module="quests" icon={Swords} label={t("quest")} active={type === "quest"} onPress={() => setPicked("quest")} />
-          <TypeChip module="shopping" icon={ShoppingBasket} label="Item" />
+          <TypeChip module="shopping" icon={ShoppingBasket} label="Item" active={type === "item"} onPress={() => setPicked("item")} />
         </View>
-        <Text variant="muted" className="text-xs">Shopping items: coming soon.</Text>
       </View>
       {/* The sheet's content mounts with each opening, so every entry starts empty. */}
       {open && type === "expense" && <ExpenseCapture openLedgerId={openLedgerId} onDone={() => saved("expense")} />}
       {open && type === "quest" && <QuestCapture onDone={() => saved("quest")} />}
+      {open && type === "item" && <ItemCapture onDone={() => saved("item")} />}
     </BottomSheet>
   );
 }
@@ -183,5 +193,112 @@ function ExpenseCapture({ openLedgerId, onDone }: { openLedgerId?: string; onDon
       />
       <TopUpOffer booking={booking} />
     </>
+  );
+}
+
+/**
+ * Adds a shopping item in three taps: "+", the name, Save. It goes to the
+ * list the Shopping module shows (or would open); the line under the fields
+ * picks another list of any scope. The amount is optional; the aisle waits
+ * for the edit screen.
+ */
+function ItemCapture({ onDone }: { onDone: () => void }) {
+  // loadShoppingScopes is defined outside the component, so it is stable without useCallback.
+  const { data, error, reload } = useLoader(loadShoppingScopes);
+  const [pickedId, setPickedId] = useState<string>();
+  const [text, setText] = useState("");
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [saveError, setSaveError] = useState<string>();
+
+  if (!data) {
+    return (
+      <View className="gap-2">
+        {!error && <ActivityIndicator />}
+        <ErrorMessage message={error} onRetry={reload} />
+      </View>
+    );
+  }
+  const lists = activeLists(data);
+  const target = lists.find((l) => l.list.id === pickedId) ?? listToOpen(data);
+  if (!target) {
+    return <ErrorMessage message="There is no shopping list to add to." />;
+  }
+
+  async function save() {
+    const trimmed = text.trim();
+    if (!trimmed || !target) {
+      return;
+    }
+    setBusy(true);
+    setSaveError(undefined);
+    try {
+      await shopping.addItem(target.householdId, target.list.id, { free_text: trimmed, quantity_note: note.trim() });
+      toast.success(`Added to ${target.list.name}`);
+      onDone();
+    } catch (e) {
+      setSaveError(errorMessage(e));
+      setBusy(false);
+    }
+  }
+
+  return (
+    <View className="gap-4">
+      <FormField
+        label="Item"
+        value={text}
+        onChangeText={setText}
+        autoFocus
+        returnKeyType="done"
+        onSubmitEditing={() => void save()}
+        maxLength={100}
+      />
+      <FormField
+        label="Amount (optional)"
+        value={note}
+        onChangeText={setNote}
+        placeholder="e.g. 2 l, 500 g, 6"
+        returnKeyType="done"
+        onSubmitEditing={() => void save()}
+        maxLength={30}
+      />
+      <ListTarget lists={lists} target={target} onPick={setPickedId} />
+      <ErrorMessage message={saveError} />
+      <Button onPress={() => void save()} disabled={busy || !text.trim()}>
+        <Text>Save</Text>
+      </Button>
+    </View>
+  );
+}
+
+/** Which list an item goes to, as one quiet line; pressing it shows all active lists. */
+function ListTarget({ lists, target, onPick }: { lists: OpenList[]; target: OpenList; onPick: (id: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const label = `${target.list.name} · ${target.scopeName}`;
+  return (
+    <View className="gap-3">
+      <Pressable
+        role="button"
+        aria-expanded={open}
+        aria-label={`Add to ${label}`}
+        onPress={() => setOpen(!open)}
+        className="h-11 flex-row items-center justify-center gap-1 self-center rounded-full px-3 active:bg-accent web:hover:bg-accent/50">
+        <Text variant="muted">{label}</Text>
+        <Icon as={open ? ChevronUp : ChevronDown} size={16} className="text-muted-foreground" />
+      </Pressable>
+      {open && (
+        <View className="rounded-2xl bg-muted/50 p-3">
+          <ChoicePicker
+            choices={lists.map((l) => ({ id: l.list.id, label: `${l.list.name} · ${l.scopeName}` }))}
+            selected={target.list.id}
+            onSelect={(id) => {
+              onPick(id);
+              setOpen(false);
+            }}
+            emptyText=""
+          />
+        </View>
+      )}
+    </View>
   );
 }

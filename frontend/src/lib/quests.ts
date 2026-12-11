@@ -74,13 +74,14 @@ function dayText(date: string, now: string): string {
 }
 
 /** What the "+" sheet captures. */
-export type CaptureType = "expense" | "quest";
+export type CaptureType = "expense" | "quest" | "item";
 
 const CAPTURE_KEY = "capture-type";
 
 /** The type captured last on this device; the "+" sheet starts with it outside a module. */
 export function lastCaptureType(): CaptureType {
-  return readDeviceValue(CAPTURE_KEY) === "quest" ? "quest" : "expense";
+  const stored = readDeviceValue(CAPTURE_KEY);
+  return stored === "quest" || stored === "item" ? stored : "expense";
 }
 
 export function storeCaptureType(type: CaptureType): void {

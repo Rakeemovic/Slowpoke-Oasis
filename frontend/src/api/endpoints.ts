@@ -35,6 +35,10 @@ import type {
   SafeToSpend,
   SavingsGoal,
   SearchResult,
+  ShoppingItem,
+  ShoppingItemInput,
+  ShoppingList,
+  ShoppingListChange,
   Subtask,
   Task,
   TaskCategory,
@@ -371,6 +375,33 @@ export const teahouse = {
   undo: (redemptionId: string, date: string) =>
     request<void>("DELETE", `/me/redemptions/${enc(redemptionId)}?date=${enc(date)}`),
 };
+
+/**
+ * Shopping lists and their items. Without a household ID they are the user's
+ * own; with one, the household's, shared by all members (rules S1, S2).
+ */
+export const shopping = {
+  /** Active lists first, the default on top; the default list is created on first read. */
+  lists: (householdId?: string) => request<ShoppingList[]>("GET", shoppingPath(householdId)),
+  createList: (householdId: string | undefined, name: string) =>
+    request<{ id: string }>("POST", shoppingPath(householdId), { name }),
+  updateList: (householdId: string | undefined, listId: string, change: ShoppingListChange) =>
+    request<void>("PATCH", `${shoppingPath(householdId)}/${enc(listId)}`, change),
+
+  /** In the order they were added. */
+  items: (householdId: string | undefined, listId: string) =>
+    request<ShoppingItem[]>("GET", `${shoppingPath(householdId)}/${enc(listId)}/items`),
+  addItem: (householdId: string | undefined, listId: string, item: ShoppingItemInput) =>
+    request<{ id: string }>("POST", `${shoppingPath(householdId)}/${enc(listId)}/items`, item),
+  updateItem: (householdId: string | undefined, listId: string, itemId: string, change: ShoppingItemInput) =>
+    request<void>("PATCH", `${shoppingPath(householdId)}/${enc(listId)}/items/${enc(itemId)}`, change),
+  removeItem: (householdId: string | undefined, listId: string, itemId: string) =>
+    request<void>("DELETE", `${shoppingPath(householdId)}/${enc(listId)}/items/${enc(itemId)}`),
+};
+
+function shoppingPath(householdId?: string) {
+  return `${householdId ? `/households/${enc(householdId)}` : "/me"}/shopping-lists`;
+}
 
 // IDs come from the API, but encoding keeps a malformed one from changing the path.
 const enc = encodeURIComponent;

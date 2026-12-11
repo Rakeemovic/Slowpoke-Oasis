@@ -737,3 +737,52 @@ export interface Streak {
   resting: boolean;
   week_done: boolean;
 }
+
+/** A shopping list of the user or of one of their households (rules S1–S6). */
+export interface ShoppingList {
+  id: string;
+  name: string;
+  is_default: boolean;
+  archived: boolean;
+}
+
+export interface ShoppingListChange {
+  name?: string;
+  archived?: boolean;
+  /** Only true: the default moves to this list. */
+  is_default?: true;
+}
+
+/** The fixed shop aisles in walking order (rule C4). */
+export type Aisle =
+  | "produce"
+  | "bakery"
+  | "dairy"
+  | "meat_fish"
+  | "pantry_goods"
+  | "snacks"
+  | "drinks"
+  | "frozen"
+  | "drugstore"
+  | "household"
+  | "pets"
+  | "other";
+
+/** A free-text item on a shopping list (rules S7, S11). */
+export interface ShoppingItem {
+  id: string;
+  free_text: string;
+  quantity_note: string | null;
+  aisle: Aisle | null;
+  state: "open" | "in_cart" | "unavailable";
+  in_cart_by: string | null;
+  added_by: string;
+  added_during_trip: boolean;
+}
+
+/** An item to add or a change to one; an empty note or aisle removes it. */
+export interface ShoppingItemInput {
+  free_text?: string;
+  quantity_note?: string;
+  aisle?: Aisle | "";
+}
