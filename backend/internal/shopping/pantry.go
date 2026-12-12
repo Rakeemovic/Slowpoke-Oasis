@@ -174,11 +174,7 @@ func newPantryItem(ctx context.Context, tx *sql.Tx, sc Scope, articleID, userID 
 	if err != nil {
 		return "", err
 	}
-	id := store.NewID()
-	_, err = tx.ExecContext(ctx, `
-		INSERT INTO shopping_item (id, list_id, article_id, added_by, added_during_trip, created_at)
-		VALUES (?, ?, ?, ?, ?, ?)`, id, listID, articleID, userID, duringTrip, store.Timestamp(now))
-	return id, err
+	return insertArticleItem(ctx, tx, listID, articleID, userID, duringTrip, now)
 }
 
 // dropPantryRequests removes the article's pantry sources; an item left
@@ -189,35 +185,11 @@ func dropPantryRequests(ctx context.Context, tx *sql.Tx, articleID string) error
 		`DELETE FROM shopping_item_source WHERE kind = 'pantry' AND item_id IN (`+items+`)`, articleID); err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, `
-		DELETE FROM shopping_item WHERE article_id = ? AND state != 'in_cart'
-		AND NOT EXISTS (SELECT 1 FROM shopping_item_source s WHERE s.item_id = shopping_item.id)`,
-		articleID); err != nil {
-		return err
-	}
-	rows, err := tx.QueryContext(ctx, items, articleID)
+	ids, err := queryIDs(ctx, tx, items, articleID)
 	if err != nil {
 		return err
 	}
-	var left []string
-	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
-			rows.Close()
-			return err
-		}
-		left = append(left, id)
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
-		return err
-	}
-	for _, id := range left {
-		if err := syncNeed(ctx, tx, id); err != nil {
-			return err
-		}
-	}
-	return nil
+	return afterSourcesRemoved(ctx, tx, ids)
 }
 
 // restockPantry makes every bought article that is a pantry item stocked

@@ -125,6 +125,8 @@ func (s *Server) Routes() http.Handler {
 		mux.HandleFunc("PATCH "+prefix+"/shopping-lists/{list}/items/{item}", s.updateShoppingItem)
 		mux.HandleFunc("DELETE "+prefix+"/shopping-lists/{list}/items/{item}", s.deleteShoppingItem)
 		mux.HandleFunc("POST "+prefix+"/shopping-lists/{list}/items/{item}/move", s.moveShoppingItem)
+		mux.HandleFunc("POST "+prefix+"/shopping-lists/{list}/recipes", s.addRecipeToList)
+		mux.HandleFunc("DELETE "+prefix+"/shopping-lists/{list}/recipes/{recipe}", s.removeRecipeFromList)
 		mux.HandleFunc("GET "+prefix+"/articles", s.listArticles)
 		mux.HandleFunc("POST "+prefix+"/articles", s.createArticle)
 		mux.HandleFunc("PATCH "+prefix+"/articles/{article}", s.updateArticle)

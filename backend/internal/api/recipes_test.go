@@ -46,3 +46,35 @@ func TestRecipeEndpoints(t *testing.T) {
 	rec = doToken(t, h, http.MethodGet, "/me/recipes/"+id, token, nil)
 	expectStatus(t, "get deleted", rec.Code, http.StatusNotFound)
 }
+
+// M4, I5: putting a recipe on a list and taking it off again.
+func TestRecipeOnListEndpoints(t *testing.T) {
+	h := newTestHandler(t)
+	_, token := register(t, h, "bob")
+	flour := createArticle(t, h, "/me/articles", token, map[string]any{"name": "Flour", "dimension": "mass"})
+	salt := createArticle(t, h, "/me/articles", token, map[string]any{"name": "Salt", "dimension": "mass"})
+	rec := doToken(t, h, http.MethodPost, "/me/recipes", token, map[string]any{"name": "Bread", "servings": 2,
+		"ingredients": []map[string]any{{"article_id": flour, "amount": 500}, {"article_id": salt, "amount": 0}}})
+	expectStatus(t, "create recipe", rec.Code, http.StatusCreated)
+	recipe := decodeID(t, rec.Body.Bytes())
+	list := createShoppingList(t, h, "/me/shopping-lists", token, "Baking")
+
+	rec = doToken(t, h, http.MethodPost, "/me/shopping-lists/"+list+"/recipes", token,
+		map[string]any{"recipe_id": recipe, "servings": 4})
+	expectStatus(t, "add", rec.Code, http.StatusOK)
+	var res map[string][]string
+	if err := json.Unmarshal(rec.Body.Bytes(), &res); err != nil || len(res["added"]) != 1 || len(res["to_taste"]) != 1 ||
+		res["from_pantry"] == nil || res["archived"] == nil {
+		t.Errorf("add result %s (%v)", rec.Body, err)
+	}
+	rec = doToken(t, h, http.MethodPost, "/me/shopping-lists/"+list+"/recipes", token,
+		map[string]any{"recipe_id": recipe, "servings": 100})
+	expectStatus(t, "too many servings", rec.Code, http.StatusBadRequest)
+
+	rec = doToken(t, h, http.MethodDelete, "/me/shopping-lists/"+list+"/recipes/"+recipe, token, nil)
+	expectStatus(t, "remove", rec.Code, http.StatusNoContent)
+	rec = doToken(t, h, http.MethodGet, "/me/shopping-lists/"+list+"/items", token, nil)
+	if body := rec.Body.String(); body != "[]\n" {
+		t.Errorf("items after removing: %s", body)
+	}
+}

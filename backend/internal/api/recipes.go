@@ -144,3 +144,38 @@ func (s *Server) deleteRecipe(w http.ResponseWriter, r *http.Request) {
 	}
 	noContentOrFail(w, s.shopping.DeleteRecipe(r.Context(), scope, actor, r.PathValue("recipe")))
 }
+
+// POST .../shopping-lists/{list}/recipes: puts a recipe on the list (rules
+// M4, I5) and reports per article what happened.
+func (s *Server) addRecipeToList(w http.ResponseWriter, r *http.Request) {
+	scope, actor, ok := s.shoppingScope(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		RecipeID string `json:"recipe_id"`
+		Servings int    `json:"servings"`
+	}
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	res, err := s.shopping.AddRecipeToList(r.Context(), scope, r.PathValue("list"), req.RecipeID, actor.UserID,
+		req.Servings, s.now())
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string][]string{
+		"added": res.Added, "from_pantry": res.FromPantry, "to_taste": res.ToTaste, "archived": res.Archived,
+	})
+}
+
+// DELETE .../shopping-lists/{list}/recipes/{recipe}: takes all its sources
+// off the list.
+func (s *Server) removeRecipeFromList(w http.ResponseWriter, r *http.Request) {
+	scope, _, ok := s.shoppingScope(w, r)
+	if !ok {
+		return
+	}
+	noContentOrFail(w, s.shopping.RemoveRecipeFromList(r.Context(), scope, r.PathValue("list"), r.PathValue("recipe")))
+}
