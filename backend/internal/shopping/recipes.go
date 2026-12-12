@@ -132,19 +132,7 @@ func (s *Store) CreateRecipe(ctx context.Context, sc Scope, a Actor, in RecipeIn
 	}
 	id := store.NewID()
 	err = store.InTx(ctx, s.db, func(tx *sql.Tx) error {
-		cond, arg := sc.where()
-		var count int
-		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM recipe WHERE `+cond, arg).Scan(&count); err != nil {
-			return err
-		}
-		if count >= maxRecipes {
-			return ErrRecipeLimit
-		}
-		if _, err := tx.ExecContext(ctx, `
-			INSERT INTO recipe (id, user_id, household_id, name, servings, note, created_by, created_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-			id, store.NullIfEmpty(sc.UserID), store.NullIfEmpty(sc.HouseholdID), name, in.Servings,
-			store.NullIfEmpty(note), a.UserID, store.Timestamp(now)); err != nil {
+		if err := insertRecipe(ctx, tx, sc, a, id, name, in.Servings, note, now); err != nil {
 			return err
 		}
 		if err := replaceIngredients(ctx, tx, sc, id, in.Ingredients); err != nil {
@@ -153,6 +141,24 @@ func (s *Store) CreateRecipe(ctx context.Context, sc Scope, a Actor, in RecipeIn
 		return replaceSteps(ctx, tx, id, in.Steps)
 	})
 	return id, err
+}
+
+// insertRecipe adds a recipe row to a scope that has room for it (M1).
+func insertRecipe(ctx context.Context, tx *sql.Tx, sc Scope, a Actor, id, name string, servings int, note string, now time.Time) error {
+	cond, arg := sc.where()
+	var count int
+	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM recipe WHERE `+cond, arg).Scan(&count); err != nil {
+		return err
+	}
+	if count >= maxRecipes {
+		return ErrRecipeLimit
+	}
+	_, err := tx.ExecContext(ctx, `
+		INSERT INTO recipe (id, user_id, household_id, name, servings, note, created_by, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+		id, store.NullIfEmpty(sc.UserID), store.NullIfEmpty(sc.HouseholdID), name, servings,
+		store.NullIfEmpty(note), a.UserID, store.Timestamp(now))
+	return err
 }
 
 // UpdateRecipe changes, archives or restores a recipe. An archived recipe
@@ -277,15 +283,21 @@ func replaceIngredients(ctx context.Context, tx *sql.Tx, sc Scope, recipeID stri
 		if err != nil {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, `
-			INSERT INTO recipe_ingredient (recipe_id, article_id, user_id, household_id, position, amount, unit)
-			VALUES (?, ?, ?, ?, ?, ?, ?)`,
-			recipeID, ing.ArticleID, store.NullIfEmpty(sc.UserID), store.NullIfEmpty(sc.HouseholdID), i,
-			amount, store.NullIfEmpty(unit)); err != nil {
+		if err := insertIngredient(ctx, tx, sc, recipeID, i, ing.ArticleID, amount, unit); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// insertIngredient stores an ingredient with its amount in the base unit.
+func insertIngredient(ctx context.Context, tx *sql.Tx, sc Scope, recipeID string, position int, articleID string, amount int64, unit string) error {
+	_, err := tx.ExecContext(ctx, `
+		INSERT INTO recipe_ingredient (recipe_id, article_id, user_id, household_id, position, amount, unit)
+		VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		recipeID, articleID, store.NullIfEmpty(sc.UserID), store.NullIfEmpty(sc.HouseholdID), position,
+		amount, store.NullIfEmpty(unit))
+	return err
 }
 
 // ingredientAmount checks the ingredient's article and converts its amount

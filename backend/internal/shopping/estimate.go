@@ -26,6 +26,7 @@ type Estimate struct {
 // ItemEstimate is the plan for one item; free-text items have an empty one.
 type ItemEstimate struct {
 	ItemID     string
+	ArticleID  string
 	CategoryID string
 	Plan
 }
@@ -81,14 +82,14 @@ func (s *Store) Estimate(ctx context.Context, sc Scope, listID string) (Estimate
 		sums := map[string]int{}
 		for rows.Next() {
 			var it ItemEstimate
-			var articleID, productID string
+			var productID string
 			var need int64
 			var packages int
-			if err := rows.Scan(&it.ItemID, &articleID, &need, &packages, &productID, &it.CategoryID); err != nil {
+			if err := rows.Scan(&it.ItemID, &it.ArticleID, &need, &packages, &productID, &it.CategoryID); err != nil {
 				return err
 			}
-			if articleID != "" {
-				it.Plan = planItem(need, packages, productID, products[articleID], shopID)
+			if it.ArticleID != "" {
+				it.Plan = planItem(need, packages, productID, products[it.ArticleID], shopID)
 			}
 			est.Items = append(est.Items, it)
 			switch {
@@ -116,10 +117,16 @@ func (s *Store) Estimate(ctx context.Context, sc Scope, listID string) (Estimate
 // productsOfList loads the products of the list's articles per article, the
 // default first, then in the order they were added.
 func productsOfList(ctx context.Context, tx *sql.Tx, listID string) (map[string][]catalogProduct, error) {
+	return productsOf(ctx, tx, `SELECT article_id FROM shopping_item WHERE list_id = ?`, listID)
+}
+
+// productsOf loads the products of the articles the query selects, like
+// productsOfList.
+func productsOf(ctx context.Context, tx *sql.Tx, articles string, arg any) (map[string][]catalogProduct, error) {
 	rows, err := tx.QueryContext(ctx, `
 		SELECT article_id, id, package_amount, price_cents, coalesce(shop_id, ''), archived_at IS NOT NULL
-		FROM product WHERE article_id IN (SELECT article_id FROM shopping_item WHERE list_id = ?)
-		ORDER BY is_default DESC, created_at, rowid`, listID)
+		FROM product WHERE article_id IN (`+articles+`)
+		ORDER BY is_default DESC, created_at, rowid`, arg)
 	if err != nil {
 		return nil, err
 	}
