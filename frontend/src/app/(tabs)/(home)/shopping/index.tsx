@@ -1,8 +1,10 @@
 import { ShoppingBasket, ShoppingCart } from "lucide-react-native";
 import { useCallback, useState } from "react";
+import { View } from "react-native";
+import { toast } from "sonner-native";
 
 import { shopping } from "@/api/endpoints";
-import type { ShoppingItem } from "@/api/types";
+import type { PantryItem, ShoppingItem } from "@/api/types";
 import { EmptyState } from "@/components/empty-state";
 import { ErrorMessage } from "@/components/error-message";
 import { ListRow, ListSection } from "@/components/list";
@@ -15,6 +17,7 @@ import { Icon } from "@/components/ui/icon";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Text } from "@/components/ui/text";
 import { useLoader } from "@/hooks/use-loader";
+import { errorMessage } from "@/lib/errors";
 import { moduleHue } from "@/lib/hues";
 import {
   activeLists,
@@ -93,11 +96,20 @@ export default function ShoppingScreen() {
   );
 }
 
-/** The items of the open list, in the order they were added. */
+/**
+ * The items of the open list, in the order they were added. A default list
+ * shows the scope's pantry items that run low above them (rule I4).
+ */
 function ListItems({ open }: { open: OpenList }) {
   const { householdId } = open;
   const listId = open.list.id;
-  const items = useLoader(useCallback(() => shopping.items(householdId, listId), [householdId, listId]));
+  const isDefault = open.list.is_default;
+  const items = useLoader(
+    useCallback(
+      () => Promise.all([shopping.items(householdId, listId), isDefault ? shopping.pantry(householdId) : []]),
+      [householdId, listId, isDefault],
+    ),
+  );
 
   if (!items.data) {
     return (
@@ -107,28 +119,70 @@ function ListItems({ open }: { open: OpenList }) {
       </>
     );
   }
-  if (items.data.length === 0) {
-    return (
-      <EmptyState
-        icon={ShoppingBasket}
-        hue={HUE}
-        title="Nothing on this list yet"
-        text="Add an item with the + below. A name is enough; an amount like “2 l” is optional."
-      />
-    );
-  }
+  const [listItems, pantry] = items.data;
+  const low = pantry.filter((p) => p.state === "low");
   return (
-    <ListSection>
-      {items.data.map((item) => (
-        <ListRow
-          key={item.id}
-          title={itemName(item)}
-          subtitle={itemDetails(item)}
-          chevron
-          href={{ pathname: "/shopping/items/[itemId]", params: itemParams(open, item.id) }}
+    <>
+      {low.length > 0 && <RunningLow items={low} householdId={householdId} onAdded={() => void items.reload()} />}
+      {listItems.length === 0 ? (
+        <EmptyState
+          icon={ShoppingBasket}
+          hue={HUE}
+          title="Nothing on this list yet"
+          text="Add an item with the + below. A name is enough; an amount like “2 l” is optional."
         />
-      ))}
-    </ListSection>
+      ) : (
+        <ListSection>
+          {listItems.map((item) => (
+            <ListRow
+              key={item.id}
+              title={itemName(item)}
+              subtitle={itemDetails(item)}
+              chevron
+              href={{ pathname: "/shopping/items/[itemId]", params: itemParams(open, item.id) }}
+            />
+          ))}
+        </ListSection>
+      )}
+    </>
+  );
+}
+
+/** Pantry items marked low; "Add" marks one out, which puts it on the default list (I3). */
+function RunningLow({ items, householdId, onAdded }: { items: PantryItem[]; householdId?: string; onAdded: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+
+  async function add(item: PantryItem) {
+    setBusy(true);
+    setError(undefined);
+    try {
+      await shopping.setPantryState(householdId, item.article_id, "out");
+      toast.success(`“${item.article_name}” is on the list`);
+      onAdded();
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+    setBusy(false);
+  }
+
+  return (
+    <View className="gap-2">
+      <ListSection title="Running low">
+        {items.map((item) => (
+          <ListRow
+            key={item.article_id}
+            title={item.article_name}
+            trailing={
+              <Button size="sm" variant="outline" disabled={busy} onPress={() => void add(item)} aria-label={`Add ${item.article_name}`}>
+                <Text>Add</Text>
+              </Button>
+            }
+          />
+        ))}
+      </ListSection>
+      <ErrorMessage message={error} />
+    </View>
   );
 }
 

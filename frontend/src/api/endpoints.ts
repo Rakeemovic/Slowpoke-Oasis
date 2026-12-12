@@ -38,6 +38,7 @@ import type {
   Article,
   ArticleChange,
   ArticleInput,
+  PantryItem,
   PriceChange,
   ProductChange,
   ProductInput,
@@ -454,6 +455,16 @@ export const shopping = {
   /** Deletes the shop, or archives it while products or lists name it (C11). */
   removeShop: (householdId: string | undefined, shopId: string) =>
     request<{ archived: boolean }>("DELETE", catalogPath(householdId, `shops/${enc(shopId)}`)),
+
+  /** Out first, then low, then stocked (I1). */
+  pantry: (householdId?: string) => request<PantryItem[]>("GET", catalogPath(householdId, "pantry")),
+  addToPantry: (householdId: string | undefined, articleId: string) =>
+    request<void>("PUT", catalogPath(householdId, `pantry/${enc(articleId)}`)),
+  /** `out` puts the article on a list, `stocked`/`low` take that request back (I3). */
+  setPantryState: (householdId: string | undefined, articleId: string, state: PantryItem["state"]) =>
+    request<void>("PATCH", catalogPath(householdId, `pantry/${enc(articleId)}`), { state }),
+  removeFromPantry: (householdId: string | undefined, articleId: string) =>
+    request<void>("DELETE", catalogPath(householdId, `pantry/${enc(articleId)}`)),
 
   /** The open trip; 404 without one. */
   trip: () => request<ShoppingTrip>("GET", "/me/shopping-trip"),

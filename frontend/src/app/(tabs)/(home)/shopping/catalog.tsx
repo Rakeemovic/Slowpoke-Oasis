@@ -7,9 +7,9 @@ import type { Article } from "@/api/types";
 import { EmptyState } from "@/components/empty-state";
 import { ErrorMessage } from "@/components/error-message";
 import { FloatingAction } from "@/components/floating-action";
-import { KindButton, Segmented } from "@/components/kind-button";
 import { ListRow, ListSection } from "@/components/list";
 import { Screen } from "@/components/screen";
+import { useScopeSwitch } from "@/components/scope-switch";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -27,8 +27,6 @@ const HUE = moduleHue("shopping");
  */
 export default function CatalogScreen() {
   const scopes = useLoader(loadShoppingScopes);
-  const [picked, setPicked] = useState<string>();
-
   if (!scopes.data) {
     return (
       <Screen>
@@ -37,27 +35,21 @@ export default function CatalogScreen() {
       </Screen>
     );
   }
-  const scope = scopes.data.find((s) => scopeKey(s) === picked) ?? scopes.data[0];
+  return <ScopedCatalog scopes={scopes.data} />;
+}
+
+function ScopedCatalog({ scopes }: { scopes: ShoppingScope[] }) {
+  const { scope, key, view } = useScopeSwitch(scopes);
   const params = scope.householdId ? { householdId: scope.householdId } : {};
   return (
     <Screen floating={<FloatingAction label="New product" href={{ pathname: "/shopping/products/new", params }} />}>
-      {scopes.data.length > 1 && (
-        <Segmented hue={HUE}>
-          {scopes.data.map((s) => (
-            <KindButton key={scopeKey(s)} label={s.name} active={s === scope} onPress={() => setPicked(scopeKey(s))} />
-          ))}
-        </Segmented>
-      )}
-      <Catalog key={scopeKey(scope)} householdId={scope.householdId} />
+      {view}
+      <Catalog key={key} householdId={scope.householdId} />
       <ListSection>
         <ListRow icon={Store} hue={HUE} title="Shops" chevron href={{ pathname: "/shopping/shops", params }} />
       </ListSection>
     </Screen>
   );
-}
-
-function scopeKey(scope: ShoppingScope): string {
-  return scope.householdId ?? "personal";
 }
 
 function Catalog({ householdId }: { householdId?: string }) {
