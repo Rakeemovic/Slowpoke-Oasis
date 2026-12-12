@@ -11,6 +11,7 @@ import { ConfirmPanel } from "@/components/confirm-panel";
 import { ErrorMessage } from "@/components/error-message";
 import { ListRow, ListSection } from "@/components/list";
 import { Screen } from "@/components/screen";
+import { SwitchRow } from "@/components/switch-row";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
@@ -34,6 +35,7 @@ export default function ArticleScreen() {
       {data && article ? (
         <>
           <ArticleForm key={article.id} catalog={data} article={article} householdId={householdId} />
+          {!article.archived && <PantrySwitch article={article} householdId={householdId} />}
           <Packages catalog={data} article={article} householdId={householdId} />
           <RemoveSection article={article} householdId={householdId} onRestored={reload} />
         </>
@@ -81,6 +83,42 @@ function ArticleForm({ catalog, article, householdId }: { catalog: CatalogData; 
       <Button onPress={() => void save()} disabled={busy}>
         <Text>Save</Text>
       </Button>
+    </View>
+  );
+}
+
+/** Keeps the article in the scope's pantry (rule I1); switching off drops its pantry requests too. */
+function PantrySwitch({ article, householdId }: { article: Article; householdId?: string }) {
+  const pantry = useLoader(useCallback(() => shopping.pantry(householdId), [householdId]));
+  const [kept, setKept] = useState<boolean>();
+  const [error, setError] = useState<string>();
+  const loaded = pantry.data?.some((p) => p.article_id === article.id);
+  const on = kept ?? loaded;
+
+  async function change(next: boolean) {
+    setKept(next);
+    setError(undefined);
+    try {
+      await (next ? shopping.addToPantry(householdId, article.id) : shopping.removeFromPantry(householdId, article.id));
+      toast.success(next ? "Kept in the pantry" : "Removed from the pantry");
+    } catch (e) {
+      setKept(!next);
+      setError(errorMessage(e));
+    }
+  }
+
+  if (on === undefined) {
+    return <ErrorMessage message={pantry.error} onRetry={pantry.reload} />;
+  }
+  return (
+    <View className="gap-2">
+      <SwitchRow
+        label="Keep in the pantry"
+        description="Mark it low or out in the Pantry; out puts it on the default list."
+        checked={on}
+        onCheckedChange={(next) => void change(next)}
+      />
+      <ErrorMessage message={error} />
     </View>
   );
 }

@@ -756,6 +756,15 @@ export interface ShoppingListChange {
   shop_id?: string;
 }
 
+/** An article kept at home (rules I1–I3); `out` puts it on a list of its scope. */
+export interface PantryItem {
+  article_id: string;
+  article_name: string;
+  state: "stocked" | "low" | "out";
+  updated_by: string;
+  updated_at: string;
+}
+
 /** The fixed shop aisles in walking order (rule C4). */
 export type Aisle =
   | "produce"
