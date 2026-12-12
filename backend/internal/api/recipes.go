@@ -232,3 +232,28 @@ func (s *Server) recipeSuggestions(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, out)
 }
+
+// POST .../recipes/{recipe}/copy {"household_id"}: copies the recipe into
+// that household's scope, or the user's own without one (rule M7).
+func (s *Server) copyRecipe(w http.ResponseWriter, r *http.Request) {
+	scope, actor, ok := s.shoppingScope(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		HouseholdID string `json:"household_id"`
+	}
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	target, targetActor, ok := s.targetScope(w, r, actor.UserID, req.HouseholdID)
+	if !ok {
+		return
+	}
+	id, err := s.shopping.CopyRecipe(r.Context(), scope, r.PathValue("recipe"), target, targetActor, s.now())
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]string{"id": id})
+}

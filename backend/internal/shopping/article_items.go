@@ -15,7 +15,7 @@ var (
 	ErrInvalidProduct  = errors.New("unknown product of this article")
 	ErrInvalidAmount   = errors.New("amount must be between 1 and 10000000 in the article's base unit")
 	ErrInvalidPackages = errors.New("packages must be between 1 and 99")
-	ErrSameScope       = errors.New("the article is already in this catalog")
+	ErrSameScope       = errors.New("the target is the same scope")
 	ErrInvalidUnit     = errors.New("unit must be g, kg, ml, l, tbsp, tsp or pc and fit the article's dimension")
 	ErrNoPieceGrams    = errors.New("pieces and grams convert only when the article knows its grams per piece")
 )

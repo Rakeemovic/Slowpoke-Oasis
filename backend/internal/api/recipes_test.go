@@ -87,4 +87,14 @@ func TestRecipeOnListEndpoints(t *testing.T) {
 	if body := rec.Body.String(); body != "[]\n" {
 		t.Errorf("items after removing: %s", body)
 	}
+
+	// M7: copies into a household's scope, not into its own.
+	rec = doToken(t, h, http.MethodPost, "/households", token, map[string]any{"name": "Flat"})
+	household := decodeID(t, rec.Body.Bytes())
+	rec = doToken(t, h, http.MethodPost, "/me/recipes/"+recipe+"/copy", token, map[string]any{"household_id": household})
+	expectStatus(t, "copy", rec.Code, http.StatusCreated)
+	rec = doToken(t, h, http.MethodGet, "/households/"+household+"/recipes/"+decodeID(t, rec.Body.Bytes()), token, nil)
+	expectStatus(t, "get copy", rec.Code, http.StatusOK)
+	rec = doToken(t, h, http.MethodPost, "/me/recipes/"+recipe+"/copy", token, map[string]any{})
+	expectStatus(t, "copy into the same scope", rec.Code, http.StatusBadRequest)
 }

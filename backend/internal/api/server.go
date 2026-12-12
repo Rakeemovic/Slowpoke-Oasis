@@ -150,6 +150,7 @@ func (s *Server) Routes() http.Handler {
 		mux.HandleFunc("GET "+prefix+"/recipes/{recipe}", s.getRecipe)
 		mux.HandleFunc("PATCH "+prefix+"/recipes/{recipe}", s.updateRecipe)
 		mux.HandleFunc("DELETE "+prefix+"/recipes/{recipe}", s.deleteRecipe)
+		mux.HandleFunc("POST "+prefix+"/recipes/{recipe}/copy", s.copyRecipe)
 	}
 	// Shopping trips (rules B1-B3).
 	mux.HandleFunc("POST /me/shopping-trip", s.startShoppingTrip)
