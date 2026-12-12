@@ -93,6 +93,9 @@ func (s *Store) FinishTrip(ctx context.Context, userID string, in FinishInput, n
 		if err := keepBoughtItems(ctx, tx, tripID, items); err != nil {
 			return err
 		}
+		if err := restockPantry(ctx, tx, userID, items, now); err != nil {
+			return err
+		}
 		return endTrip(ctx, tx, userID, tripID, checkout, now)
 	})
 	return out, err
