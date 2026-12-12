@@ -308,8 +308,9 @@ func (s *Store) UpdateArticle(ctx context.Context, sc Scope, a Actor, articleID 
 			var used bool
 			if err := tx.QueryRowContext(ctx, `
 				SELECT EXISTS (SELECT 1 FROM product WHERE article_id = ?)
-				    OR EXISTS (SELECT 1 FROM shopping_item WHERE article_id = ? AND amount_needed IS NOT NULL)`,
-				articleID, articleID).Scan(&used); err != nil {
+				    OR EXISTS (SELECT 1 FROM shopping_item WHERE article_id = ? AND amount_needed IS NOT NULL)
+				    OR EXISTS (SELECT 1 FROM recipe_ingredient WHERE article_id = ? AND amount > 0)`,
+				articleID, articleID, articleID).Scan(&used); err != nil {
 				return err
 			}
 			if used {
@@ -348,7 +349,8 @@ func (s *Store) RemoveArticle(ctx context.Context, sc Scope, a Actor, articleID 
 			return ErrNotCreator
 		}
 		if err := tx.QueryRowContext(ctx,
-			`SELECT EXISTS (SELECT 1 FROM shopping_item WHERE article_id = ?)`, articleID).Scan(&archived); err != nil {
+			`SELECT EXISTS (SELECT 1 FROM shopping_item WHERE article_id = ?)
+			     OR EXISTS (SELECT 1 FROM recipe_ingredient WHERE article_id = ?)`, articleID, articleID).Scan(&archived); err != nil {
 			return err
 		}
 		if archived {

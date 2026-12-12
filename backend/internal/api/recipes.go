@@ -1,0 +1,146 @@
+package api
+
+import (
+	"net/http"
+
+	"github.com/Rakeemovic/slowpoke-oasis/backend/internal/shopping"
+)
+
+type ingredientJSON struct {
+	ArticleID string `json:"article_id"`
+	Amount    int64  `json:"amount"`
+	Unit      string `json:"unit,omitempty"`
+}
+
+type ingredientResponse struct {
+	ingredientJSON
+	ArticleName     string `json:"article_name"`
+	ArticleArchived bool   `json:"article_archived"`
+}
+
+type recipeResponse struct {
+	ID          string               `json:"id"`
+	Name        string               `json:"name"`
+	Servings    int                  `json:"servings"`
+	Note        string               `json:"note,omitempty"`
+	Archived    bool                 `json:"archived"`
+	CreatedBy   string               `json:"created_by"`
+	Ingredients []ingredientResponse `json:"ingredients,omitempty"`
+	Steps       []string             `json:"steps,omitempty"`
+}
+
+func toRecipeResponse(r shopping.Recipe) recipeResponse {
+	out := recipeResponse{ID: r.ID, Name: r.Name, Servings: r.Servings, Note: r.Note, Archived: r.Archived,
+		CreatedBy: r.CreatedBy, Steps: r.Steps}
+	for _, ing := range r.Ingredients {
+		out.Ingredients = append(out.Ingredients, ingredientResponse{
+			ingredientJSON:  ingredientJSON{ArticleID: ing.ArticleID, Amount: ing.Amount, Unit: ing.Unit},
+			ArticleName:     ing.ArticleName,
+			ArticleArchived: ing.ArticleArchived,
+		})
+	}
+	return out
+}
+
+func ingredientInputs(in []ingredientJSON) []shopping.IngredientInput {
+	out := make([]shopping.IngredientInput, len(in))
+	for i, ing := range in {
+		out[i] = shopping.IngredientInput{ArticleID: ing.ArticleID, Amount: ing.Amount, Unit: ing.Unit}
+	}
+	return out
+}
+
+// GET .../recipes: active first, by name, without ingredients and steps.
+func (s *Server) listRecipes(w http.ResponseWriter, r *http.Request) {
+	scope, _, ok := s.shoppingScope(w, r)
+	if !ok {
+		return
+	}
+	recipes, err := s.shopping.Recipes(r.Context(), scope)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	out := make([]recipeResponse, len(recipes))
+	for i, rc := range recipes {
+		out[i] = toRecipeResponse(rc)
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// GET .../recipes/{recipe}: with ingredients and steps in order.
+func (s *Server) getRecipe(w http.ResponseWriter, r *http.Request) {
+	scope, _, ok := s.shoppingScope(w, r)
+	if !ok {
+		return
+	}
+	recipe, err := s.shopping.Recipe(r.Context(), scope, r.PathValue("recipe"))
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, toRecipeResponse(recipe))
+}
+
+// POST .../recipes with the whole recipe (rules M1-M3).
+func (s *Server) createRecipe(w http.ResponseWriter, r *http.Request) {
+	scope, actor, ok := s.shoppingScope(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		Name        string           `json:"name"`
+		Servings    int              `json:"servings"`
+		Note        string           `json:"note"`
+		Ingredients []ingredientJSON `json:"ingredients"`
+		Steps       []string         `json:"steps"`
+	}
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	id, err := s.shopping.CreateRecipe(r.Context(), scope, actor, shopping.RecipeInput{
+		Name: req.Name, Servings: req.Servings, Note: req.Note,
+		Ingredients: ingredientInputs(req.Ingredients), Steps: req.Steps,
+	}, s.now())
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]string{"id": id})
+}
+
+// PATCH .../recipes/{recipe}: given fields change; ingredients and steps are
+// replaced as a whole; "archived" archives or restores.
+func (s *Server) updateRecipe(w http.ResponseWriter, r *http.Request) {
+	scope, actor, ok := s.shoppingScope(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		Name        *string           `json:"name"`
+		Servings    *int              `json:"servings"`
+		Note        *string           `json:"note"`
+		Ingredients *[]ingredientJSON `json:"ingredients"`
+		Steps       *[]string         `json:"steps"`
+		Archived    *bool             `json:"archived"`
+	}
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	patch := shopping.RecipePatch{Name: req.Name, Servings: req.Servings, Note: req.Note, Steps: req.Steps,
+		Archived: req.Archived}
+	if req.Ingredients != nil {
+		inputs := ingredientInputs(*req.Ingredients)
+		patch.Ingredients = &inputs
+	}
+	noContentOrFail(w, s.shopping.UpdateRecipe(r.Context(), scope, actor, r.PathValue("recipe"), patch, s.now()))
+}
+
+// DELETE .../recipes/{recipe}: deletes for good; list sources stay (M8).
+func (s *Server) deleteRecipe(w http.ResponseWriter, r *http.Request) {
+	scope, actor, ok := s.shoppingScope(w, r)
+	if !ok {
+		return
+	}
+	noContentOrFail(w, s.shopping.DeleteRecipe(r.Context(), scope, actor, r.PathValue("recipe")))
+}

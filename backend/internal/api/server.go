@@ -142,6 +142,11 @@ func (s *Server) Routes() http.Handler {
 		mux.HandleFunc("PUT "+prefix+"/pantry/{article}", s.addToPantry)
 		mux.HandleFunc("PATCH "+prefix+"/pantry/{article}", s.setPantryState)
 		mux.HandleFunc("DELETE "+prefix+"/pantry/{article}", s.removeFromPantry)
+		mux.HandleFunc("GET "+prefix+"/recipes", s.listRecipes)
+		mux.HandleFunc("POST "+prefix+"/recipes", s.createRecipe)
+		mux.HandleFunc("GET "+prefix+"/recipes/{recipe}", s.getRecipe)
+		mux.HandleFunc("PATCH "+prefix+"/recipes/{recipe}", s.updateRecipe)
+		mux.HandleFunc("DELETE "+prefix+"/recipes/{recipe}", s.deleteRecipe)
 	}
 	// Shopping trips (rules B1-B3).
 	mux.HandleFunc("POST /me/shopping-trip", s.startShoppingTrip)

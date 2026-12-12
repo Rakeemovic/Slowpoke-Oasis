@@ -233,6 +233,10 @@ func (s *Store) MoveItem(ctx context.Context, from Scope, listID, itemID string,
 				}
 			}
 			productID = ""
+			// Recipes stay in their scope, so their requests become the item's own (S12).
+			if err := recipeSourcesToManual(ctx, tx, itemID); err != nil {
+				return err
+			}
 		}
 
 		var existing string
@@ -261,6 +265,26 @@ func (s *Store) MoveItem(ctx context.Context, from Scope, listID, itemID string,
 		return syncNeed(ctx, tx, itemID)
 	})
 	return resultID, err
+}
+
+// recipeSourcesToManual folds an item's recipe sources into its manual
+// source, adding up their amounts (rule S12).
+func recipeSourcesToManual(ctx context.Context, tx *sql.Tx, itemID string) error {
+	var count int
+	var amount sql.NullInt64
+	if err := tx.QueryRowContext(ctx,
+		`SELECT count(*), sum(amount) FROM shopping_item_source WHERE item_id = ? AND kind = 'recipe'`, itemID).
+		Scan(&count, &amount); err != nil || count == 0 {
+		return err
+	}
+	if amount.Valid {
+		amount.Int64 = min(amount.Int64, maxAmount)
+	}
+	if err := addManual(ctx, tx, itemID, amount); err != nil {
+		return err
+	}
+	_, err := tx.ExecContext(ctx, `DELETE FROM shopping_item_source WHERE item_id = ? AND kind = 'recipe'`, itemID)
+	return err
 }
 
 // mergeInto moves the sources and manual packages of an item into another
