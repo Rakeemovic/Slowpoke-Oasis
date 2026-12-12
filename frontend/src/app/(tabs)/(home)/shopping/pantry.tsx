@@ -1,5 +1,5 @@
 import { Warehouse } from "lucide-react-native";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { View } from "react-native";
 import { toast } from "sonner-native";
 
@@ -55,14 +55,19 @@ function ScopedPantry({ scopes }: { scopes: ShoppingScope[] }) {
 
 function Pantry({ householdId }: { householdId?: string }) {
   const pantry = useLoader(useCallback(() => shopping.pantry(householdId), [householdId]));
-  // Changed states stay in place until the next load, so rows do not jump away under the finger.
-  const [changed, setChanged] = useState<Record<string, PantryItem["state"]>>({});
+  // Changed states stay in place until the next load, so rows do not jump away under the finger;
+  // they belong to the loaded list and lapse when it is loaded again.
+  const [overrides, setOverrides] = useState<{ of?: PantryItem[]; states: Record<string, PantryItem["state"]> }>({ states: {} });
+  const changed = overrides.of === pantry.data ? overrides.states : {};
   const [error, setError] = useState<string>();
-  useEffect(() => setChanged({}), [pantry.data]);
+
+  function setState(articleId: string, state: PantryItem["state"]) {
+    setOverrides((o) => ({ of: pantry.data, states: { ...(o.of === pantry.data ? o.states : {}), [articleId]: state } }));
+  }
 
   async function mark(item: PantryItem, state: PantryItem["state"]) {
     const before = changed[item.article_id] ?? item.state;
-    setChanged((c) => ({ ...c, [item.article_id]: state }));
+    setState(item.article_id, state);
     setError(undefined);
     try {
       await shopping.setPantryState(householdId, item.article_id, state);
@@ -70,7 +75,7 @@ function Pantry({ householdId }: { householdId?: string }) {
         toast.success(`“${item.article_name}” is on the list`);
       }
     } catch (e) {
-      setChanged((c) => ({ ...c, [item.article_id]: before }));
+      setState(item.article_id, before);
       setError(errorMessage(e));
     }
   }
