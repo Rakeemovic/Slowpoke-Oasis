@@ -1,6 +1,10 @@
 import { expect, test } from "@playwright/test";
 
-import { fillPackage, openCatalog, register, uniqueUsername } from "./helpers";
+import { fillPackage, openCatalog, openShopping, register, shoppingItem, uniqueUsername } from "./helpers";
+
+// The test server delivers app and API under one origin (see pagination.spec).
+const API = "/api";
+const HEADERS = { "X-Requested-With": "slowpoke-e2e" };
 
 test("writes a recipe with a new ingredient, shows its price, edits and deletes it", async ({ page }) => {
   await register(page, uniqueUsername("recipe"));
@@ -46,4 +50,54 @@ test("writes a recipe with a new ingredient, shows its price, edits and deletes 
   await page.getByRole("button", { name: "Delete recipe" }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Delete recipe" }).click();
   await expect(page.getByText("No recipes yet")).toBeVisible();
+});
+
+test("puts a recipe on the list, suggests it for leftovers and takes it off again", async ({ page }) => {
+  await register(page, uniqueUsername("recipelist"));
+  const article = async (data: object) => {
+    const res = await page.request.post(`${API}/me/articles`, { headers: HEADERS, data });
+    expect(res.ok()).toBe(true);
+    return ((await res.json()) as { id: string }).id;
+  };
+  const cream = await article({ name: "Cream", dimension: "volume", product: { package_amount: 200, price_cents: 100 } });
+  const oil = await article({ name: "Oil", dimension: "volume" });
+  const salt = await article({ name: "Salt", dimension: "mass" });
+  expect((await page.request.put(`${API}/me/pantry/${oil}`, { headers: HEADERS })).ok()).toBe(true);
+  const recipe = await page.request.post(`${API}/me/recipes`, {
+    headers: HEADERS,
+    data: {
+      name: "Sauce",
+      servings: 2,
+      ingredients: [
+        { article_id: cream, amount: 150 },
+        { article_id: oil, amount: 10 },
+        { article_id: salt, amount: 0 },
+      ],
+    },
+  });
+  expect(recipe.ok()).toBe(true);
+
+  await openShopping(page);
+  await page.getByRole("tab", { name: "Recipes", exact: true }).click();
+  await page.getByRole("link", { name: /^Sauce/ }).click();
+  await page.getByRole("button", { name: "Add to list", exact: true }).click();
+  await page.getByRole("button", { name: "More servings" }).click();
+  await expect(page.getByText("3 servings")).toBeVisible();
+  await page.getByRole("button", { name: /^Add to / }).last().click();
+  // Oil is stocked in the pantry (rule I5), salt is to taste.
+  const notAdded = page.getByLabel("Not added");
+  await expect(notAdded).toContainText("From the pantry: Oil");
+  await expect(notAdded).toContainText("To taste: Salt");
+
+  await page.goBack();
+  await page.getByRole("tab", { name: "List", exact: true }).click();
+  // 150 ml × 3 ÷ 2 = 225 ml takes two 200 ml packages, which leave 175 ml over (rule M6).
+  await expect(shoppingItem(page, "Cream")).toBeVisible();
+  await expect(shoppingItem(page, "Oil")).toHaveCount(0);
+  await page.getByRole("link", { name: /^Sauce Uses up Cream/ }).click();
+  await page.getByRole("button", { name: /^Remove from / }).click();
+  await expect(page.getByRole("button", { name: /^Remove from / })).toHaveCount(0);
+
+  await page.goBack();
+  await expect(shoppingItem(page, "Cream")).toHaveCount(0);
 });

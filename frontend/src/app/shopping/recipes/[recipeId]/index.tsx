@@ -8,6 +8,7 @@ import type { Article, Recipe, RecipePrice } from "@/api/types";
 import { Amount } from "@/components/amount";
 import { ErrorMessage } from "@/components/error-message";
 import { ListRow, ListSection } from "@/components/list";
+import { RecipeOnLists } from "@/components/recipe-on-lists";
 import { Screen } from "@/components/screen";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
@@ -38,6 +39,7 @@ export default function RecipeScreen() {
       {recipe && articles ? (
         <>
           <RecipeView recipe={recipe} articles={articles} />
+          <RecipeOnLists recipe={recipe} householdId={householdId} />
           <Link
             asChild
             href={{
