@@ -24,9 +24,12 @@ func TestRecipeEndpoints(t *testing.T) {
 	expectStatus(t, "get", rec.Code, http.StatusOK)
 	var got recipeResponse
 	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || len(got.Ingredients) != 1 ||
-		got.Ingredients[0].Amount != 1000 || got.Ingredients[0].ArticleName != "Flour" || len(got.Steps) != 2 {
+		got.Ingredients[0].Amount != 1000 || got.Ingredients[0].ArticleName != "Flour" || len(got.Steps) != 2 ||
+		got.Price == nil || got.Price.Servings != 2 || !got.Price.Incomplete {
 		t.Errorf("recipe %s (%v)", rec.Body, err)
 	}
+	rec = doToken(t, h, http.MethodGet, "/me/recipes/"+id+"?servings=x", token, nil)
+	expectStatus(t, "price for invalid servings", rec.Code, http.StatusBadRequest)
 
 	rec = doToken(t, h, http.MethodPatch, "/me/recipes/"+id, token, map[string]any{"servings": 0})
 	expectStatus(t, "invalid servings", rec.Code, http.StatusBadRequest)

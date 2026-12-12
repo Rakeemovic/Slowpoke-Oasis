@@ -116,10 +116,16 @@ func (s *Store) Estimate(ctx context.Context, sc Scope, listID string) (Estimate
 // productsOfList loads the products of the list's articles per article, the
 // default first, then in the order they were added.
 func productsOfList(ctx context.Context, tx *sql.Tx, listID string) (map[string][]catalogProduct, error) {
+	return productsOf(ctx, tx, `SELECT article_id FROM shopping_item WHERE list_id = ?`, listID)
+}
+
+// productsOf loads the products of the articles the query selects, like
+// productsOfList.
+func productsOf(ctx context.Context, tx *sql.Tx, articles string, arg any) (map[string][]catalogProduct, error) {
 	rows, err := tx.QueryContext(ctx, `
 		SELECT article_id, id, package_amount, price_cents, coalesce(shop_id, ''), archived_at IS NOT NULL
-		FROM product WHERE article_id IN (SELECT article_id FROM shopping_item WHERE list_id = ?)
-		ORDER BY is_default DESC, created_at, rowid`, listID)
+		FROM product WHERE article_id IN (`+articles+`)
+		ORDER BY is_default DESC, created_at, rowid`, arg)
 	if err != nil {
 		return nil, err
 	}
