@@ -26,6 +26,7 @@ type Estimate struct {
 // ItemEstimate is the plan for one item; free-text items have an empty one.
 type ItemEstimate struct {
 	ItemID     string
+	ArticleID  string
 	CategoryID string
 	Plan
 }
@@ -81,14 +82,14 @@ func (s *Store) Estimate(ctx context.Context, sc Scope, listID string) (Estimate
 		sums := map[string]int{}
 		for rows.Next() {
 			var it ItemEstimate
-			var articleID, productID string
+			var productID string
 			var need int64
 			var packages int
-			if err := rows.Scan(&it.ItemID, &articleID, &need, &packages, &productID, &it.CategoryID); err != nil {
+			if err := rows.Scan(&it.ItemID, &it.ArticleID, &need, &packages, &productID, &it.CategoryID); err != nil {
 				return err
 			}
-			if articleID != "" {
-				it.Plan = planItem(need, packages, productID, products[articleID], shopID)
+			if it.ArticleID != "" {
+				it.Plan = planItem(need, packages, productID, products[it.ArticleID], shopID)
 			}
 			est.Items = append(est.Items, it)
 			switch {

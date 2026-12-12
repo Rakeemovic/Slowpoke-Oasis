@@ -74,6 +74,13 @@ func TestRecipeOnListEndpoints(t *testing.T) {
 		map[string]any{"recipe_id": recipe, "servings": 100})
 	expectStatus(t, "too many servings", rec.Code, http.StatusBadRequest)
 
+	// Flour has no product, so no rest and no suggestion.
+	rec = doToken(t, h, http.MethodGet, "/me/shopping-lists/"+list+"/recipe-suggestions", token, nil)
+	expectStatus(t, "suggestions", rec.Code, http.StatusOK)
+	if body := rec.Body.String(); body != "[]\n" {
+		t.Errorf("suggestions: %s", body)
+	}
+
 	rec = doToken(t, h, http.MethodDelete, "/me/shopping-lists/"+list+"/recipes/"+recipe, token, nil)
 	expectStatus(t, "remove", rec.Code, http.StatusNoContent)
 	rec = doToken(t, h, http.MethodGet, "/me/shopping-lists/"+list+"/items", token, nil)

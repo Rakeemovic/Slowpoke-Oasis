@@ -121,6 +121,7 @@ func (s *Server) Routes() http.Handler {
 		mux.HandleFunc("PATCH "+prefix+"/shopping-lists/{list}", s.updateShoppingList)
 		mux.HandleFunc("GET "+prefix+"/shopping-lists/{list}/items", s.listShoppingItems)
 		mux.HandleFunc("GET "+prefix+"/shopping-lists/{list}/estimate", s.shoppingEstimate)
+		mux.HandleFunc("GET "+prefix+"/shopping-lists/{list}/recipe-suggestions", s.recipeSuggestions)
 		mux.HandleFunc("POST "+prefix+"/shopping-lists/{list}/items", s.createShoppingItem)
 		mux.HandleFunc("PATCH "+prefix+"/shopping-lists/{list}/items/{item}", s.updateShoppingItem)
 		mux.HandleFunc("DELETE "+prefix+"/shopping-lists/{list}/items/{item}", s.deleteShoppingItem)

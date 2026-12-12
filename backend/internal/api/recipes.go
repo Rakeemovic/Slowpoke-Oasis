@@ -207,3 +207,28 @@ func (s *Server) removeRecipeFromList(w http.ResponseWriter, r *http.Request) {
 	}
 	noContentOrFail(w, s.shopping.RemoveRecipeFromList(r.Context(), scope, r.PathValue("list"), r.PathValue("recipe")))
 }
+
+// GET .../shopping-lists/{list}/recipe-suggestions: recipes that use up the
+// rests of the list's items (rule M6).
+func (s *Server) recipeSuggestions(w http.ResponseWriter, r *http.Request) {
+	scope, _, ok := s.shoppingScope(w, r)
+	if !ok {
+		return
+	}
+	suggestions, err := s.shopping.RecipeSuggestions(r.Context(), scope, r.PathValue("list"))
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	type suggestion struct {
+		RecipeID string   `json:"recipe_id"`
+		Name     string   `json:"name"`
+		Servings int      `json:"servings"`
+		Articles []string `json:"article_ids"`
+	}
+	out := make([]suggestion, len(suggestions))
+	for i, sg := range suggestions {
+		out[i] = suggestion{RecipeID: sg.RecipeID, Name: sg.Name, Servings: sg.Servings, Articles: sg.Articles}
+	}
+	writeJSON(w, http.StatusOK, out)
+}
