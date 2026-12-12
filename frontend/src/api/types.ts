@@ -941,3 +941,64 @@ export interface ShoppingTrip {
   /** Household lists first; household_id is null for a personal list. */
   lists: { id: string; name: string; household_id: string | null }[];
 }
+
+/** The units a recipe amount is typed in (rules O1, O2, M2). */
+export type RecipeUnit = "g" | "kg" | "ml" | "l" | "tbsp" | "tsp" | "pc";
+
+/** An ingredient: an article of the recipe's scope; amount 0 means "to taste" (M2). */
+export interface RecipeIngredient {
+  article_id: string;
+  /** In the article's base unit. */
+  amount: number;
+  /** How the amount was typed, only for showing. */
+  unit?: RecipeUnit;
+  article_name: string;
+  article_archived: boolean;
+}
+
+/** What a recipe costs (M5); only in the detail. */
+export interface RecipePrice {
+  servings: number;
+  per_serving_cents: number;
+  purchase_cents: number;
+  /** An ingredient has no known price. */
+  incomplete: boolean;
+}
+
+/** A recipe of a scope (M1–M3); the list carries no ingredients, steps or price. */
+export interface Recipe {
+  id: string;
+  name: string;
+  servings: number;
+  note?: string;
+  archived: boolean;
+  created_by: string;
+  ingredients?: RecipeIngredient[];
+  steps?: string[];
+  price?: RecipePrice;
+}
+
+/** A whole recipe as saved; the amount is in `unit`, or the base unit without one. */
+export interface RecipeInput {
+  name: string;
+  servings: number;
+  note?: string;
+  ingredients: { article_id: string; amount: number; unit?: RecipeUnit }[];
+  steps: string[];
+}
+
+/** What adding a recipe to a list did, by article ID (M4, I5). */
+export interface RecipeOnList {
+  added: string[];
+  from_pantry: string[];
+  to_taste: string[];
+  archived: string[];
+}
+
+/** A recipe that uses up rests of a list (M6). */
+export interface RecipeSuggestion {
+  recipe_id: string;
+  name: string;
+  servings: number;
+  article_ids: string[];
+}
