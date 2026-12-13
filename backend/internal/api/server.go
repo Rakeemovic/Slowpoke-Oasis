@@ -32,6 +32,9 @@ type Server struct {
 	// registrationClosed refuses new accounts. The zero value leaves
 	// registration open.
 	registrationClosed bool
+	// clientIPHeader names the header a reverse proxy puts the client
+	// address in. Empty: the address of the connection counts.
+	clientIPHeader string
 }
 
 // NewServer returns a Server that uses the given stores.
@@ -50,6 +53,13 @@ func (s *Server) AllowInsecureCookies() {
 // users all have one. Everything else keeps working.
 func (s *Server) CloseRegistration() {
 	s.registrationClosed = true
+}
+
+// TrustClientIPHeader takes the client address for the rate limits from the
+// named header, set by a reverse proxy. The server must then only be
+// reachable through that proxy, or clients could send any address.
+func (s *Server) TrustClientIPHeader(name string) {
+	s.clientIPHeader = name
 }
 
 // Routes returns the HTTP handler with all endpoints registered.

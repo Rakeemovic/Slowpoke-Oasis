@@ -15,6 +15,7 @@ This document records the decisions behind the data model. The schema lives in t
 ### Users and households
 - `user`: id, name, username, password_hash, recovery_hash, review_weekday, created_at. `review_weekday` is the day of the weekly review (rule W1). The username is unique, ignoring case. `recovery_hash` is the Argon2id hash of the recovery code (rule A4); it is empty for accounts created before migration `0011`. The placeholder user `former-member` has no username and no password and cannot log in. No email address is stored.
 - `session`: token_hash, user_id, created_at, expires_at. A login is valid for 30 days. Only the SHA-256 hash of the token is stored.
+- `rate_event`: kind, key, at. One failed login, failed recovery or registration attempt for the rate limits (A6, A11). `key` is the SHA-256 hash of the username or client network, so no readable name or address is stored. Events older than a day are removed by the cleanup job.
 - `household`: id, name, created_at
 - `household_member`: household_id, user_id (primary key: both fields), role (`owner` or `member`), joined_at. The creator is the owner. A household has exactly one owner: the owner can hand the role to another member and becomes a regular member. When the owner leaves, the longest-standing member (earliest `joined_at`) becomes owner. When the last member leaves, the household and its ledger are deleted.
 

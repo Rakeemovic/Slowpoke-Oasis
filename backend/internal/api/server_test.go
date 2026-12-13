@@ -69,6 +69,9 @@ func doToken(t *testing.T, h http.Handler, method, path, token string, body any)
 		}
 	}
 	req := httptest.NewRequest(method, path, &buf)
+	// A local client, which the per-client rate limits leave alone (A11), so
+	// tests may register many users.
+	req.RemoteAddr = "127.0.0.1:1234"
 	req.Header.Set("Content-Type", "application/json")
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)

@@ -101,6 +101,10 @@ func run() error {
 		server.CloseRegistration()
 		log.Printf("registration is closed")
 	}
+	if header := os.Getenv("CLIENT_IP_HEADER"); header != "" {
+		server.TrustClientIPHeader(header)
+		log.Printf("client addresses for rate limits are taken from the %s header", header)
+	}
 	// With WEB_DIR the server also delivers the web app, so app and API share
 	// one origin and the web login needs no CORS.
 	webDir := os.Getenv("WEB_DIR")

@@ -1,78 +1,156 @@
 package auth
 
 import (
-	"sync"
+	"context"
+	"crypto/sha256"
+	"database/sql"
+	"encoding/hex"
+	"net/netip"
 	"time"
+
+	"github.com/Rakeemovic/slowpoke-oasis/backend/internal/store"
 )
 
-// Limits for failed logins and failed password recoveries. Both are counted
-// per username, so they work without knowing the client's IP.
+// Limits for failed logins and failed password recoveries per username
+// (rule A6) and per client network (rule A11), and for registrations per
+// client network.
 const (
 	maxFailedLogins     = 10
 	loginWindow         = 15 * time.Minute
 	maxFailedRecoveries = 5
 	recoveryWindow      = time.Hour
+	maxRegistrations    = 3
+	registrationWindow  = 24 * time.Hour
+	longestLimitWindow  = registrationWindow
 )
 
-// limiter counts events per key inside a sliding time window. It is kept in
-// memory, so counts start again after a server restart.
+// limiter counts events of one kind per key inside a sliding time window.
+// Events live in the table rate_event, so counts survive a restart.
 type limiter struct {
-	mu     sync.Mutex
+	db     *sql.DB
+	kind   string
 	max    int
 	window time.Duration
-	events map[string][]time.Time
-	swept  time.Time
 }
 
-func newLimiter(max int, window time.Duration) *limiter {
-	return &limiter{max: max, window: window, events: make(map[string][]time.Time)}
+// limiters holds every limit of the service.
+type limiters struct {
+	loginsByName, loginsByClient         limiter
+	recoveriesByName, recoveriesByClient limiter
+	registrationsByClient                limiter
 }
 
-// blocked reports whether key has reached the limit within the window.
-func (l *limiter) blocked(key string, now time.Time) bool {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	l.sweep(now)
-	return len(l.recent(key, now)) >= l.max
+func newLimiters(db *sql.DB) limiters {
+	return limiters{
+		loginsByName:          limiter{db, "login-name", maxFailedLogins, loginWindow},
+		loginsByClient:        limiter{db, "login-client", maxFailedLogins, loginWindow},
+		recoveriesByName:      limiter{db, "recovery-name", maxFailedRecoveries, recoveryWindow},
+		recoveriesByClient:    limiter{db, "recovery-client", maxFailedRecoveries, recoveryWindow},
+		registrationsByClient: limiter{db, "register-client", maxRegistrations, registrationWindow},
+	}
+}
+
+// hashKey keeps names and addresses out of the database.
+func hashKey(key string) string {
+	sum := sha256.Sum256([]byte(key))
+	return hex.EncodeToString(sum[:])
+}
+
+// blocked reports whether key has reached the limit within the window. An
+// empty key (no client known) is never blocked.
+func (l limiter) blocked(ctx context.Context, key string, now time.Time) (bool, error) {
+	if key == "" {
+		return false, nil
+	}
+	var n int
+	err := l.db.QueryRowContext(ctx,
+		`SELECT count(*) FROM rate_event WHERE kind = ? AND key = ? AND at > ?`,
+		l.kind, hashKey(key), store.Timestamp(now.Add(-l.window)),
+	).Scan(&n)
+	return n >= l.max, err
 }
 
 // record counts one event for key.
-func (l *limiter) record(key string, now time.Time) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	l.sweep(now)
-	l.events[key] = append(l.recent(key, now), now)
+func (l limiter) record(ctx context.Context, key string, now time.Time) error {
+	if key == "" {
+		return nil
+	}
+	_, err := l.db.ExecContext(ctx,
+		`INSERT INTO rate_event (kind, key, at) VALUES (?, ?, ?)`,
+		l.kind, hashKey(key), store.Timestamp(now))
+	return err
 }
 
 // reset forgets all events of key, for example after a successful login.
-func (l *limiter) reset(key string) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	delete(l.events, key)
+func (l limiter) reset(ctx context.Context, key string) error {
+	_, err := l.db.ExecContext(ctx,
+		`DELETE FROM rate_event WHERE kind = ? AND key = ?`, l.kind, hashKey(key))
+	return err
 }
 
-// recent returns the events of key inside the window and drops the older ones.
-func (l *limiter) recent(key string, now time.Time) []time.Time {
-	var kept []time.Time
-	for _, at := range l.events[key] {
-		if now.Sub(at) < l.window {
-			kept = append(kept, at)
-		}
-	}
-	l.events[key] = kept
-	return kept
+// counted is a limiter together with the key it counts for.
+type counted struct {
+	limiter
+	key string
 }
 
-// sweep removes keys without recent events. It runs at most once per window,
-// so that the map does not grow with every name ever tried.
-func (l *limiter) sweep(now time.Time) {
-	if now.Sub(l.swept) < l.window {
-		return
-	}
-	l.swept = now
-	for key := range l.events {
-		if len(l.recent(key, now)) == 0 {
-			delete(l.events, key)
+// checkLimits returns ErrTooManyAttempts if any of the limits is reached.
+func checkLimits(ctx context.Context, now time.Time, limits ...counted) error {
+	for _, c := range limits {
+		blocked, err := c.blocked(ctx, c.key, now)
+		if err != nil {
+			return err
+		}
+		if blocked {
+			return ErrTooManyAttempts
 		}
 	}
+	return nil
+}
+
+// recordAll counts one event in each of the limits.
+func recordAll(ctx context.Context, now time.Time, limits ...counted) error {
+	for _, c := range limits {
+		if err := c.record(ctx, c.key, now); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+type clientKey struct{}
+
+// WithClient tells the service which address a request comes from, so the
+// per-client limits (rule A11) apply. IPv6 addresses count per /64 network,
+// because one connection usually owns the whole network. Loopback and
+// private addresses are not limited: they are a home network or a reverse
+// proxy that does not pass the client address on, and limiting them would
+// put every user behind one counter.
+func WithClient(ctx context.Context, addr netip.Addr) context.Context {
+	addr = addr.Unmap()
+	if !addr.IsValid() || addr.IsLoopback() || addr.IsPrivate() {
+		return ctx
+	}
+	key := addr.String()
+	if addr.Is6() {
+		prefix, _ := addr.Prefix(64)
+		key = prefix.String()
+	}
+	return context.WithValue(ctx, clientKey{}, key)
+}
+
+// client returns the key set by WithClient, or "" if none is known.
+func client(ctx context.Context) string {
+	key, _ := ctx.Value(clientKey{}).(string)
+	return key
+}
+
+// purgeRateEvents removes events older than every window.
+func (s *Service) purgeRateEvents(ctx context.Context) (int64, error) {
+	res, err := s.db.ExecContext(ctx,
+		`DELETE FROM rate_event WHERE at <= ?`, store.Timestamp(s.now().Add(-longestLimitWindow)))
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
 }

@@ -34,19 +34,17 @@ var (
 
 // Service handles registration, login, sessions and password recovery.
 type Service struct {
-	db               *sql.DB
-	now              func() time.Time
-	loginFailures    *limiter
-	recoveryFailures *limiter
+	db     *sql.DB
+	now    func() time.Time
+	limits limiters
 }
 
 // New returns a Service backed by db.
 func New(db *sql.DB) *Service {
 	return &Service{
-		db:               db,
-		now:              time.Now,
-		loginFailures:    newLimiter(maxFailedLogins, loginWindow),
-		recoveryFailures: newLimiter(maxFailedRecoveries, recoveryWindow),
+		db:     db,
+		now:    time.Now,
+		limits: newLimiters(db),
 	}
 }
 
@@ -97,6 +95,16 @@ func (s *Service) Register(ctx context.Context, username, password, displayName 
 	if name == "" {
 		name = u
 	}
+	// Every valid attempt counts, taken names too, so that names cannot be
+	// probed from one network without limit (rule A11).
+	now := s.now()
+	perClient := counted{s.limits.registrationsByClient, client(ctx)}
+	if err := checkLimits(ctx, now, perClient); err != nil {
+		return "", "", err
+	}
+	if err := recordAll(ctx, now, perClient); err != nil {
+		return "", "", err
+	}
 
 	// Hashed before the transaction: Argon2id takes a moment, and the
 	// database should not wait for it.
@@ -113,7 +121,7 @@ func (s *Service) Register(ctx context.Context, username, password, displayName 
 	_, err = tx.ExecContext(ctx, `
 		INSERT INTO user (id, name, username, password_hash, recovery_hash, created_at)
 		VALUES (?, ?, ?, ?, ?, ?)`,
-		id, name, u, passwordHash, recoveryHash, store.Timestamp(s.now()),
+		id, name, u, passwordHash, recoveryHash, store.Timestamp(now),
 	)
 	if store.IsUniqueViolation(err) {
 		return "", "", ErrUsernameTaken
@@ -137,9 +145,10 @@ func (s *Service) Register(ctx context.Context, username, password, displayName 
 func (s *Service) Login(ctx context.Context, username, password string) (string, error) {
 	u := foldUsername(username)
 	now := s.now()
+	limits := s.loginLimits(ctx, u)
 	// Checked for every name, known or not, so the limit reveals nothing.
-	if s.loginFailures.blocked(u, now) {
-		return "", ErrTooManyAttempts
+	if err := checkLimits(ctx, now, limits...); err != nil {
+		return "", err
 	}
 
 	var userID string
@@ -149,18 +158,33 @@ func (s *Service) Login(ctx context.Context, username, password string) (string,
 	).Scan(&userID, &hash)
 	if errors.Is(err, sql.ErrNoRows) {
 		verifyPassword(password, dummyHash) // equalize the response time
-		s.loginFailures.record(u, now)
-		return "", ErrInvalidCredentials
+		return "", failed(recordAll(ctx, now, limits...), ErrInvalidCredentials)
 	}
 	if err != nil {
 		return "", err
 	}
 	if !hash.Valid || !verifyPassword(password, hash.String) {
-		s.loginFailures.record(u, now)
-		return "", ErrInvalidCredentials
+		return "", failed(recordAll(ctx, now, limits...), ErrInvalidCredentials)
 	}
-	s.loginFailures.reset(u)
+	// Only the name is cleared: logging into one's own account must not
+	// reset the count of the network.
+	if err := s.limits.loginsByName.reset(ctx, u); err != nil {
+		return "", err
+	}
 	return s.CreateSession(ctx, userID)
+}
+
+// loginLimits are the limits a failed login counts towards.
+func (s *Service) loginLimits(ctx context.Context, username string) []counted {
+	return []counted{{s.limits.loginsByName, username}, {s.limits.loginsByClient, client(ctx)}}
+}
+
+// failed returns the error of recording a failure if there is one, else want.
+func failed(recordErr, want error) error {
+	if recordErr != nil {
+		return recordErr
+	}
+	return want
 }
 
 // CreateSession starts a session for a user and returns the token.
@@ -249,9 +273,12 @@ func (s *Service) SetReviewWeekday(ctx context.Context, userID string, weekday i
 	return err
 }
 
-// PurgeExpired removes sessions that are no longer valid. It returns how many
-// were removed.
+// PurgeExpired removes sessions that are no longer valid and rate-limit
+// events older than every window. It returns how many sessions were removed.
 func (s *Service) PurgeExpired(ctx context.Context) (int64, error) {
+	if _, err := s.purgeRateEvents(ctx); err != nil {
+		return 0, err
+	}
 	res, err := s.db.ExecContext(ctx, `DELETE FROM session WHERE expires_at <= ?`, store.Timestamp(s.now()))
 	if err != nil {
 		return 0, err
@@ -274,14 +301,15 @@ func (s *Service) checkPassword(ctx context.Context, userID, password string) er
 	if err != nil {
 		return err
 	}
-	key := foldUsername(username.String)
+	// Only the name counts: the user is logged in, and the change password
+	// form must not lock out others on the same network.
+	byName := counted{s.limits.loginsByName, foldUsername(username.String)}
 	now := s.now()
-	if s.loginFailures.blocked(key, now) {
-		return ErrTooManyAttempts
+	if err := checkLimits(ctx, now, byName); err != nil {
+		return err
 	}
 	if !hash.Valid || !verifyPassword(password, hash.String) {
-		s.loginFailures.record(key, now)
-		return ErrWrongPassword
+		return failed(recordAll(ctx, now, byName), ErrWrongPassword)
 	}
 	return nil
 }
