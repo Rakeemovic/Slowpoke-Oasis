@@ -1,10 +1,10 @@
-import { ShoppingBasket, ShoppingCart } from "lucide-react-native";
+import { CookingPot, ShoppingBasket, ShoppingCart } from "lucide-react-native";
 import { useCallback, useState } from "react";
 import { View } from "react-native";
 import { toast } from "sonner-native";
 
 import { shopping } from "@/api/endpoints";
-import type { PantryItem, ShoppingItem } from "@/api/types";
+import type { PantryItem, RecipeSuggestion, ShoppingItem } from "@/api/types";
 import { EmptyState } from "@/components/empty-state";
 import { ErrorMessage } from "@/components/error-message";
 import { ListRow, ListSection } from "@/components/list";
@@ -98,7 +98,8 @@ export default function ShoppingScreen() {
 
 /**
  * The items of the open list, in the order they were added. A default list
- * shows the scope's pantry items that run low above them (rule I4).
+ * shows the scope's pantry items that run low above them (rule I4); recipes
+ * that use up leftover amounts follow below (M6).
  */
 function ListItems({ open }: { open: OpenList }) {
   const { householdId } = open;
@@ -106,7 +107,12 @@ function ListItems({ open }: { open: OpenList }) {
   const isDefault = open.list.is_default;
   const items = useLoader(
     useCallback(
-      () => Promise.all([shopping.items(householdId, listId), isDefault ? shopping.pantry(householdId) : []]),
+      () =>
+        Promise.all([
+          shopping.items(householdId, listId),
+          isDefault ? shopping.pantry(householdId) : [],
+          shopping.recipeSuggestions(householdId, listId),
+        ]),
       [householdId, listId, isDefault],
     ),
   );
@@ -119,7 +125,7 @@ function ListItems({ open }: { open: OpenList }) {
       </>
     );
   }
-  const [listItems, pantry] = items.data;
+  const [listItems, pantry, suggestions] = items.data;
   const low = pantry.filter((p) => p.state === "low");
   return (
     <>
@@ -144,7 +150,39 @@ function ListItems({ open }: { open: OpenList }) {
           ))}
         </ListSection>
       )}
+      {suggestions.length > 0 && <Leftovers suggestions={suggestions} items={listItems} householdId={householdId} />}
     </>
+  );
+}
+
+/** Up to three recipes that use up what the packages leave over (rule M6). */
+function Leftovers({
+  suggestions,
+  items,
+  householdId,
+}: {
+  suggestions: RecipeSuggestion[];
+  items: ShoppingItem[];
+  householdId?: string;
+}) {
+  const name = (articleId: string) => items.find((i) => i.article_id === articleId)?.article_name ?? "";
+  return (
+    <ListSection title="Leftovers">
+      {suggestions.slice(0, 3).map((s) => (
+        <ListRow
+          key={s.recipe_id}
+          icon={CookingPot}
+          hue={HUE}
+          title={s.name}
+          subtitle={`Uses up ${s.article_ids.map(name).join(", ")}`}
+          chevron
+          href={{
+            pathname: "/shopping/recipes/[recipeId]",
+            params: { recipeId: s.recipe_id, ...(householdId && { householdId }) },
+          }}
+        />
+      ))}
+    </ListSection>
   );
 }
 

@@ -39,6 +39,10 @@ import type {
   ArticleChange,
   ArticleInput,
   PantryItem,
+  Recipe,
+  RecipeInput,
+  RecipeOnList,
+  RecipeSuggestion,
   PriceChange,
   ProductChange,
   ProductInput,
@@ -467,6 +471,32 @@ export const shopping = {
     request<void>("DELETE", catalogPath(householdId, `pantry/${enc(articleId)}`)),
 
   /** The open trip; 404 without one. */
+  /** Active recipes first, by name, without ingredients and steps. */
+  recipes: (householdId?: string) => request<Recipe[]>("GET", catalogPath(householdId, "recipes")),
+  /** With ingredients, steps and the price for `servings` (default the recipe's own, M5). */
+  recipe: (householdId: string | undefined, recipeId: string, servings?: number) =>
+    request<Recipe>(
+      "GET",
+      catalogPath(householdId, `recipes/${enc(recipeId)}${servings ? `?servings=${servings}` : ""}`),
+    ),
+  createRecipe: (householdId: string | undefined, recipe: RecipeInput) =>
+    request<{ id: string }>("POST", catalogPath(householdId, "recipes"), recipe),
+  /** Ingredients and steps, when given, replace the old ones (M1). */
+  updateRecipe: (householdId: string | undefined, recipeId: string, change: Partial<RecipeInput>) =>
+    request<void>("PATCH", catalogPath(householdId, `recipes/${enc(recipeId)}`), change),
+  /** For good; only the author or the household owner (M1, M8). */
+  removeRecipe: (householdId: string | undefined, recipeId: string) =>
+    request<void>("DELETE", catalogPath(householdId, `recipes/${enc(recipeId)}`)),
+  addRecipeToList: (householdId: string | undefined, listId: string, recipeId: string, servings: number) =>
+    request<RecipeOnList>("POST", `${shoppingPath(householdId)}/${enc(listId)}/recipes`, {
+      recipe_id: recipeId,
+      servings,
+    }),
+  removeRecipeFromList: (householdId: string | undefined, listId: string, recipeId: string) =>
+    request<void>("DELETE", `${shoppingPath(householdId)}/${enc(listId)}/recipes/${enc(recipeId)}`),
+  recipeSuggestions: (householdId: string | undefined, listId: string) =>
+    request<RecipeSuggestion[]>("GET", `${shoppingPath(householdId)}/${enc(listId)}/recipe-suggestions`),
+
   trip: () => request<ShoppingTrip>("GET", "/me/shopping-trip"),
   startTrip: (listIds: string[]) => request<{ id: string }>("POST", "/me/shopping-trip", { list_ids: listIds }),
   /** Puts the user's cart back on the lists and books nothing (B3). */
