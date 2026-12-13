@@ -79,7 +79,7 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSON(w, r, &req) {
 		return
 	}
-	id, code, err := s.accounts.Register(r.Context(), req.Username, req.Password, req.DisplayName, s.createStarterData)
+	id, code, err := s.accounts.Register(s.withClient(r), req.Username, req.Password, req.DisplayName, s.createStarterData)
 	if err != nil {
 		fail(w, err)
 		return
@@ -100,7 +100,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSON(w, r, &req) {
 		return
 	}
-	token, err := s.accounts.Login(r.Context(), req.Username, req.Password)
+	token, err := s.accounts.Login(s.withClient(r), req.Username, req.Password)
 	if err != nil {
 		fail(w, err)
 		return
@@ -139,7 +139,7 @@ func (s *Server) recoverAccount(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSON(w, r, &req) {
 		return
 	}
-	code, err := s.accounts.Recover(r.Context(), req.Username, req.RecoveryCode, req.NewPassword)
+	code, err := s.accounts.Recover(s.withClient(r), req.Username, req.RecoveryCode, req.NewPassword)
 	if err != nil {
 		fail(w, err)
 		return

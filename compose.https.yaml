@@ -11,6 +11,8 @@ services:
       COOKIE_SECURE: "true"
       # On the internet registration is closed unless opened on purpose.
       REGISTRATION_OPEN: ${REGISTRATION_OPEN:-false}
+      # Caddy puts the client address in this header, for the rate limits.
+      CLIENT_IP_HEADER: X-Forwarded-For
 
   caddy:
     image: caddy:2-alpine

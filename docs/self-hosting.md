@@ -57,6 +57,8 @@ Set `REGISTRATION_OPEN=false` once all accounts exist.
 
 If you already run nginx, Traefik or similar with HTTPS, use only `compose.yaml` and forward all requests for your domain to port 8080. Keep `COOKIE_SECURE` at its default (`true`). Do not publish port 8080 to the internet directly; change the port line in `compose.yaml` to `"127.0.0.1:8080:8080"` if the proxy runs on the same machine.
 
+Set `CLIENT_IP_HEADER` to the header your proxy puts the client address in (nginx: usually `X-Real-IP` or `X-Forwarded-For`; behind Cloudflare: `CF-Connecting-IP`, if Cloudflare reaches your proxy directly). Without it, every request seems to come from the proxy, and the limits per client address do not apply; the limits per username still do. Only set it when the server is reachable through the proxy alone, otherwise anyone can send a made-up address.
+
 ## Settings
 
 All settings are environment variables. In Compose, set them in `.env` or in the `environment` section of `compose.yaml`.
@@ -65,6 +67,7 @@ All settings are environment variables. In Compose, set them in `.env` or in the
 |---|---|---|
 | `COOKIE_SECURE` | `true` | Send the login cookie only over HTTPS. `false` only for a home network without HTTPS. Any other value stops the server. |
 | `REGISTRATION_OPEN` | `true`; `false` with `compose.https.yaml` | Whether new accounts can be registered. Existing accounts are not affected. Any value other than a boolean stops the server. |
+| `CLIENT_IP_HEADER` | empty; `X-Forwarded-For` with `compose.https.yaml` | Header with the client address, set by a reverse proxy (see above). In a list, the last entry counts. Empty means the address of the connection. |
 | `CORS_ORIGINS` | empty | Comma-separated exact origins allowed to call the API from a browser. Only needed when a web app is hosted at another address. |
 | `DB_PATH` | `/data/slowpoke.db` | The SQLite database. `/data` is a Docker volume. |
 | `WEB_DIR` | `/web` | The exported web app. Empty means the server only serves the API. |

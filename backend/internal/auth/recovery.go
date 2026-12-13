@@ -86,9 +86,10 @@ func (s *Service) Recover(ctx context.Context, username, recoveryCode, newPasswo
 	}
 	u := foldUsername(username)
 	now := s.now()
+	limits := []counted{{s.limits.recoveriesByName, u}, {s.limits.recoveriesByClient, client(ctx)}}
 	// Checked for every name, known or not, so the limit reveals nothing.
-	if s.recoveryFailures.blocked(u, now) {
-		return "", ErrTooManyAttempts
+	if err := checkLimits(ctx, now, limits...); err != nil {
+		return "", err
 	}
 
 	code := normalizeRecoveryCode(recoveryCode)
@@ -99,15 +100,13 @@ func (s *Service) Recover(ctx context.Context, username, recoveryCode, newPasswo
 	).Scan(&userID, &oldHash)
 	if errors.Is(err, sql.ErrNoRows) {
 		verifyPassword(code, dummyHash) // equalize the response time
-		s.recoveryFailures.record(u, now)
-		return "", ErrInvalidRecovery
+		return "", failed(recordAll(ctx, now, limits...), ErrInvalidRecovery)
 	}
 	if err != nil {
 		return "", err
 	}
 	if !oldHash.Valid || !verifyPassword(code, oldHash.String) {
-		s.recoveryFailures.record(u, now)
-		return "", ErrInvalidRecovery
+		return "", failed(recordAll(ctx, now, limits...), ErrInvalidRecovery)
 	}
 
 	newCode, newHash := newRecoveryCode()
@@ -120,8 +119,13 @@ func (s *Service) Recover(ctx context.Context, username, recoveryCode, newPasswo
 	if !replaced {
 		return "", ErrInvalidRecovery
 	}
-	s.recoveryFailures.reset(u)
-	s.loginFailures.reset(u) // the user can log in with the new password right away
+	if err := s.limits.recoveriesByName.reset(ctx, u); err != nil {
+		return "", err
+	}
+	// The user can log in with the new password right away.
+	if err := s.limits.loginsByName.reset(ctx, u); err != nil {
+		return "", err
+	}
 	return newCode, nil
 }
 
