@@ -4,7 +4,7 @@ import { useState } from "react";
 import { ActivityIndicator, Pressable, View } from "react-native";
 import { toast } from "sonner-native";
 
-import { shopping, tasks } from "@/api/endpoints";
+import { households, shopping, tasks } from "@/api/endpoints";
 
 import { BookingForm } from "@/components/booking-form";
 import { BottomSheet } from "@/components/bottom-sheet";
@@ -27,6 +27,9 @@ import { lastCaptureType, storeCaptureType, type CaptureType } from "@/lib/quest
 import { forceRefresh } from "@/lib/refresh";
 import { activeLists, listToOpen, loadShoppingScopes, loadTrip, type OpenList } from "@/lib/shopping";
 import { cn } from "@/lib/utils";
+
+/** The target id of the personal backlog in the quest capture. */
+const PERSONAL = "personal";
 
 /**
  * The sheet behind the "+" in the bottom bar: the one place to capture
@@ -119,10 +122,17 @@ function TypeChip({
 /**
  * Captures a quest in three taps: "+", the title, Save. Only the title is
  * needed; a size is one more tap. Everything else waits for the edit screen,
- * and the quest lands in the backlog.
+ * and the quest lands in the personal backlog, or with households in the
+ * backlog the line under the size picks (rule H1). In the guild pill it starts
+ * with the household that pill shows first.
  */
 function QuestCapture({ onDone }: { onDone: () => void }) {
   const { t } = useLexicon();
+  const segments: string[] = useSegments();
+  const { data: mine } = useLoader(households.list);
+  const [pickedTarget, setPickedTarget] = useState<string>();
+  const target = pickedTarget ?? ((segments.includes("guild") && mine?.[0]?.id) || PERSONAL);
+  const household = mine?.find((h) => h.id === target);
   const [title, setTitle] = useState("");
   const [points, setPoints] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -136,8 +146,14 @@ function QuestCapture({ onDone }: { onDone: () => void }) {
     setBusy(true);
     setError(undefined);
     try {
-      await tasks.create({ title: trimmed, ...(points ? { points } : {}) });
-      toast.success(`${t("quest")} added to the backlog`);
+      const quest = { title: trimmed, ...(points ? { points } : {}) };
+      if (household) {
+        await households.quests.create(household.id, quest);
+        toast.success(`${t("quest")} added to the ${household.name} backlog`);
+      } else {
+        await tasks.create(quest);
+        toast.success(`${t("quest")} added to the backlog`);
+      }
       onDone();
     } catch (e) {
       setError(errorMessage(e));
@@ -157,6 +173,16 @@ function QuestCapture({ onDone }: { onDone: () => void }) {
         maxLength={200}
       />
       <QuestSizePicker points={points} onChange={setPoints} />
+      {!!mine?.length && (
+        <TargetLine
+          choices={[
+            { id: PERSONAL, label: "Backlog · Personal" },
+            ...mine.map((h) => ({ id: h.id, label: `Backlog · ${h.name}` })),
+          ]}
+          selected={household ? household.id : PERSONAL}
+          onPick={setPickedTarget}
+        />
+      )}
       <ErrorMessage message={error} />
       <Button onPress={() => void save()} disabled={busy || !title.trim()}>
         <Text>Save</Text>
@@ -317,7 +343,11 @@ function ItemCapture({ onDone }: { onDone: () => void }) {
           maxLength={30}
         />
       )}
-      <ListTarget lists={lists} target={target} onPick={setPickedId} />
+      <TargetLine
+        choices={lists.map((l) => ({ id: l.list.id, label: `${l.list.name} · ${l.scopeName}` }))}
+        selected={target.list.id}
+        onPick={setPickedId}
+      />
       <ErrorMessage message={saveError} />
       <Button onPress={() => void save()} disabled={busy || !text.trim()}>
         <Text>Save</Text>
@@ -326,10 +356,18 @@ function ItemCapture({ onDone }: { onDone: () => void }) {
   );
 }
 
-/** Which list an item goes to, as one quiet line; pressing it shows all active lists. */
-function ListTarget({ lists, target, onPick }: { lists: OpenList[]; target: OpenList; onPick: (id: string) => void }) {
+/** Where a capture goes, as one quiet line; pressing it shows every choice. */
+function TargetLine({
+  choices,
+  selected,
+  onPick,
+}: {
+  choices: { id: string; label: string }[];
+  selected: string;
+  onPick: (id: string) => void;
+}) {
   const [open, setOpen] = useState(false);
-  const label = `${target.list.name} · ${target.scopeName}`;
+  const label = choices.find((c) => c.id === selected)?.label ?? "";
   return (
     <View className="gap-3">
       <Pressable
@@ -344,8 +382,8 @@ function ListTarget({ lists, target, onPick }: { lists: OpenList[]; target: Open
       {open && (
         <View className="rounded-2xl bg-muted/50 p-3">
           <ChoicePicker
-            choices={lists.map((l) => ({ id: l.list.id, label: `${l.list.name} · ${l.scopeName}` }))}
-            selected={target.list.id}
+            choices={choices}
+            selected={selected}
             onSelect={(id) => {
               onPick(id);
               setOpen(false);

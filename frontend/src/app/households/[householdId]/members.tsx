@@ -12,10 +12,12 @@ import { HeaderActions } from "@/components/header-actions";
 import { Screen } from "@/components/screen";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Switch } from "@/components/ui/switch";
 import { Text } from "@/components/ui/text";
 import { useLoader } from "@/hooks/use-loader";
 import { errorMessage } from "@/lib/errors";
 import { hueFor } from "@/lib/hues";
+import { useLexicon } from "@/lib/lexicon";
 import { cn } from "@/lib/utils";
 
 /** An action that cannot be undone, waiting for the user to confirm it. */
@@ -27,6 +29,7 @@ export default function MembersScreen() {
   const load = useCallback(() => Promise.all([households.members(householdId), auth.me()]), [householdId]);
   const { data, error, loading, reload } = useLoader(load);
   const [members, me] = data ?? [];
+  const { t } = useLexicon();
   const isOwner = members?.some((m) => m.user_id === me?.user_id && m.role === "owner") ?? false;
 
   const [pending, setPending] = useState<PendingAction>();
@@ -55,6 +58,20 @@ export default function MembersScreen() {
         return;
       }
       setPending(undefined);
+      await reload();
+    } catch (e) {
+      setActionError(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  /** The owner takes away or gives back a member's right to confirm household quests (rule H6). */
+  async function setConfirmRight(member: Member, allowed: boolean) {
+    setBusy(true);
+    setActionError(undefined);
+    try {
+      await households.setConfirmRight(householdId, member.user_id, allowed);
       await reload();
     } catch (e) {
       setActionError(errorMessage(e));
@@ -105,6 +122,17 @@ export default function MembersScreen() {
                     </View>
                   )}
                 </View>
+                {isOwner && !isMe && (
+                  <View className="flex-row items-center gap-3 pl-[52px]">
+                    <Text variant="muted" className="flex-1">{`May confirm ${t("quests").toLowerCase()}`}</Text>
+                    <Switch
+                      checked={member.can_confirm}
+                      disabled={busy}
+                      onCheckedChange={(allowed) => void setConfirmRight(member, allowed)}
+                      aria-label={`${member.username} may confirm ${t("quests").toLowerCase()}`}
+                    />
+                  </View>
+                )}
                 {target && confirmPanel(pending)}
               </View>
             );

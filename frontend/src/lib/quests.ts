@@ -1,4 +1,5 @@
-import type { Task } from "@/api/types";
+import { auth, households, tasks } from "@/api/endpoints";
+import type { Member, Task } from "@/api/types";
 import { dayHeading, formatDate } from "@/lib/dates";
 import { readDeviceValue, storeDeviceValue } from "@/lib/device-storage";
 
@@ -23,9 +24,50 @@ export function sizeLabel(points: number | undefined): string | undefined {
   return QUEST_SIZES.find((s) => s.points === points)?.label;
 }
 
+/** Names of the user's quest categories and households by id, for questGroup. */
+export async function loadQuestGroups(): Promise<Map<string, string>> {
+  const [categories, mine] = await Promise.all([tasks.categories(), households.list()]);
+  return new Map([...categories.map((c) => [c.id, c.name] as const), ...mine.map((h) => [h.id, h.name] as const)]);
+}
+
+/** A quest's category, or for a household quest its household, which has no categories yet (rule H1). */
+export function questGroup(task: Task, names: Map<string, string> | undefined): string | undefined {
+  const id = task.household_id ?? task.category_id;
+  return id ? names?.get(id) : undefined;
+}
+
+/** Whether the user may confirm this reported household quest: someone else's, and with the right (rules H5, H6). */
+export function mayConfirmQuest(quest: Task, members: Member[], userId: string): boolean {
+  return (
+    quest.reported_at !== null &&
+    quest.done_at === null &&
+    quest.assignee_id !== userId &&
+    members.some((m) => m.user_id === userId && m.can_confirm)
+  );
+}
+
+// shortcut: one page of open quests per household; page them once a board grows past 500.
+export const BOARD_OPEN_LIMIT = 500;
+
+/** How many reported household quests wait for the user to confirm them, over all their households. */
+export async function countQuestsToConfirm(): Promise<number> {
+  const [mine, me] = await Promise.all([households.list(), auth.me()]);
+  const counts = await Promise.all(
+    mine.map(async (h) => {
+      const [members, open] = await Promise.all([
+        households.members(h.id),
+        households.quests.list(h.id, BOARD_OPEN_LIMIT, 0, "open"),
+      ]);
+      return open.filter((q) => mayConfirmQuest(q, members, me.user_id)).length;
+    }),
+  );
+  return counts.reduce((sum, n) => sum + n, 0);
+}
+
 /**
- * The line under a quest's title: size, progress of its steps, category and
- * due date, whatever is set, and "Today" for a quest on Today outside the
+ * The line under a quest's title: size, progress of its steps, category (or household) and
+ * due date, whatever is set, "Waiting for confirmation" for a reported
+ * household quest (rule H5), and "Today" for a quest on Today outside the
  * Today screen (`markToday`). The due date is neutral on purpose: no "overdue", no red (concept of
  * the task module: reward, never punish).
  */
@@ -40,6 +82,9 @@ export function questDetails(task: Task, categoryName: string | undefined, now: 
   }
   if (categoryName) {
     parts.push(categoryName);
+  }
+  if (task.reported_at && !task.done_at) {
+    parts.push("Waiting for confirmation");
   }
   if (markToday && task.focus_date === now && !task.done_at) {
     parts.push("Today");

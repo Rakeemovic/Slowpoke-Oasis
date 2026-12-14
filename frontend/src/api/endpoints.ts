@@ -16,6 +16,7 @@ import type {
   NewTask,
   NewTransaction,
   Occurrence,
+  Completion,
   Paid,
   PlanScope,
   Pot,
@@ -109,6 +110,49 @@ export const households = {
   /** Owner only. The current owner becomes a regular member. */
   transferOwnership: (householdId: string, userId: string) =>
     request<void>("PUT", `/households/${enc(householdId)}/owner/${enc(userId)}`),
+
+  /** Owner only: takes away or gives back a member's right to confirm quests (rule H6). */
+  setConfirmRight: (householdId: string, userId: string, allowed: boolean) =>
+    request<void>("PUT", `/households/${enc(householdId)}/members/${enc(userId)}/confirm-right`, { allowed }),
+
+  /** The household quest board (rules H1–H7). Checking off and reopening go through tasks.complete/reopen. */
+  quests: {
+    list: (householdId: string, limit: number, offset: number, status?: "open" | "done") =>
+      request<Task[]>(
+        "GET",
+        `/households/${enc(householdId)}/quests?limit=${limit}&offset=${offset}${status ? `&status=${status}` : ""}`,
+      ),
+
+    get: (householdId: string, questId: string) =>
+      request<Task>("GET", `/households/${enc(householdId)}/quests/${enc(questId)}`),
+
+    /** Every member may add a quest; it starts in the household backlog (rule H1). */
+    create: (householdId: string, quest: NewTask) =>
+      request<{ id: string }>("POST", `/households/${enc(householdId)}/quests`, quest),
+
+    /** Creator and owner only (rule H1); no first step. */
+    update: (householdId: string, questId: string, change: TaskChange, date: string) =>
+      request<void>("PATCH", `/households/${enc(householdId)}/quests/${enc(questId)}?date=${enc(date)}`, change),
+
+    /** Creator and owner only (rule H1). */
+    remove: (householdId: string, questId: string) =>
+      request<void>("DELETE", `/households/${enc(householdId)}/quests/${enc(questId)}`),
+
+    take: (householdId: string, questId: string) =>
+      request<void>("POST", `/households/${enc(householdId)}/quests/${enc(questId)}/take`),
+
+    /** Owner only: pushes the quest to a member (rule H2). */
+    assign: (householdId: string, questId: string, userId: string) =>
+      request<void>("PUT", `/households/${enc(householdId)}/quests/${enc(questId)}/assignee`, { user_id: userId }),
+
+    /** The holder hands the quest back to the household backlog (rule H2). */
+    giveBack: (householdId: string, questId: string) =>
+      request<void>("POST", `/households/${enc(householdId)}/quests/${enc(questId)}/give-back`),
+
+    /** Another member with the right confirms a reported quest; final (rule H5). */
+    confirm: (householdId: string, questId: string) =>
+      request<void>("POST", `/households/${enc(householdId)}/quests/${enc(questId)}/confirm`),
+  },
 };
 
 export const ledgers = {
@@ -292,7 +336,7 @@ export const tasks = {
   remove: (taskId: string) => request<void>("DELETE", `/me/tasks/${enc(taskId)}`),
 
   /** coins: what the quest paid now, 0 if it had paid before (rule G4). */
-  complete: (taskId: string) => request<Paid>("POST", `/me/tasks/${enc(taskId)}/complete`),
+  complete: (taskId: string) => request<Completion>("POST", `/me/tasks/${enc(taskId)}/complete`),
 
   /** Spendable balance, XP ever earned and the level (rules G5, G6). */
   coins: () => request<Coins>("GET", "/me/coins"),
