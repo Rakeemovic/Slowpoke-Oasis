@@ -102,6 +102,9 @@ type Member struct {
 	UserID   string
 	Username string
 	Role     string
+	// CanConfirm is false once the owner took away the member's right to
+	// confirm household quests (rule H6).
+	CanConfirm bool
 }
 
 // ListMembers returns the members of a household in the order they joined,
@@ -109,7 +112,7 @@ type Member struct {
 // existed have no username; they are listed with an empty one.
 func (s *Store) ListMembers(ctx context.Context, householdID string) ([]Member, error) {
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT m.user_id, COALESCE(u.username, ''), m.role
+		SELECT m.user_id, COALESCE(u.username, ''), m.role, m.can_confirm
 		FROM household_member m
 		JOIN user u ON u.id = m.user_id
 		WHERE m.household_id = ?
@@ -124,7 +127,7 @@ func (s *Store) ListMembers(ctx context.Context, householdID string) ([]Member, 
 	var out []Member
 	for rows.Next() {
 		var m Member
-		if err := rows.Scan(&m.UserID, &m.Username, &m.Role); err != nil {
+		if err := rows.Scan(&m.UserID, &m.Username, &m.Role, &m.CanConfirm); err != nil {
 			return nil, err
 		}
 		out = append(out, m)

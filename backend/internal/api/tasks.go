@@ -183,18 +183,23 @@ func (s *Server) updateTask(w http.ResponseWriter, r *http.Request) {
 
 // POST /me/tasks/{task}/complete
 // coins tells the app what the task paid, 0 if it had paid before (rule G4);
-// level_reached a new level those coins reached (rule G6).
+// level_reached a new level those coins reached (rule G6);
+// awaiting_confirmation that a household quest was reported done and waits
+// for another member (rule H5).
 func (s *Server) completeTask(w http.ResponseWriter, r *http.Request) {
 	userID, ok := s.requireUser(w, r)
 	if !ok {
 		return
 	}
-	paid, err := s.tasks.CompleteTask(r.Context(), userID, r.PathValue("task"), s.now())
+	c, err := s.tasks.CompleteTask(r.Context(), userID, r.PathValue("task"), s.now())
 	if err != nil {
 		fail(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, newPaidResponse(paid))
+	writeJSON(w, http.StatusOK, struct {
+		paidResponse
+		AwaitingConfirmation bool `json:"awaiting_confirmation"`
+	}{newPaidResponse(c.Paid), c.AwaitingConfirmation})
 }
 
 // POST /me/tasks/{task}/reopen?date=

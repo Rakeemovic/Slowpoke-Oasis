@@ -133,3 +133,31 @@ func (s *Server) giveBackHouseholdQuest(w http.ResponseWriter, r *http.Request) 
 		noContentOrFail(w, s.tasks.GiveBackQuest(r.Context(), a, r.PathValue("household"), r.PathValue("quest"), s.now()))
 	}
 }
+
+// POST /households/{household}/quests/{quest}/confirm
+// Another member confirms a reported quest; this is final (rule H5).
+func (s *Server) confirmHouseholdQuest(w http.ResponseWriter, r *http.Request) {
+	if a, ok := s.householdActor(w, r); ok {
+		noContentOrFail(w, s.tasks.ConfirmQuest(r.Context(), a, r.PathValue("household"), r.PathValue("quest"), s.now()))
+	}
+}
+
+// PUT /households/{household}/members/{user}/confirm-right
+// The owner takes away or gives back a member's right to confirm (rule H6).
+func (s *Server) setConfirmRight(w http.ResponseWriter, r *http.Request) {
+	a, ok := s.householdActor(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		Allowed *bool `json:"allowed"`
+	}
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	if req.Allowed == nil {
+		writeError(w, http.StatusBadRequest, "allowed is required")
+		return
+	}
+	noContentOrFail(w, s.tasks.SetConfirmRight(r.Context(), a, r.PathValue("household"), r.PathValue("user"), *req.Allowed))
+}

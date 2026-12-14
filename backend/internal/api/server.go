@@ -110,6 +110,8 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /households/{household}/quests/{quest}/take", s.takeHouseholdQuest)
 	mux.HandleFunc("PUT /households/{household}/quests/{quest}/assignee", s.assignHouseholdQuest)
 	mux.HandleFunc("POST /households/{household}/quests/{quest}/give-back", s.giveBackHouseholdQuest)
+	mux.HandleFunc("POST /households/{household}/quests/{quest}/confirm", s.confirmHouseholdQuest)
+	mux.HandleFunc("PUT /households/{household}/members/{user}/confirm-right", s.setConfirmRight)
 	mux.HandleFunc("POST /me/today/carry-over", s.answerCarryOver)
 	mux.HandleFunc("PUT /me/today/{task}", s.putOnToday)
 	mux.HandleFunc("DELETE /me/today/{task}", s.takeOffToday)

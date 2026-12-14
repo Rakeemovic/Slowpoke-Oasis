@@ -402,55 +402,77 @@ func (st taskState) firstStepChanges(p TaskPatch, ts string) ([]string, []any, e
 	return sets, args, nil
 }
 
+// Completion is what checking off a task did.
+type Completion struct {
+	rewards.Paid
+	// AwaitingConfirmation is true when a household quest was reported done
+	// and waits for another member to confirm it (rule H5).
+	AwaitingConfirmation bool
+}
+
 // CompleteTask marks an open task of the user as done (rule Q6). A task on
 // Today stays there, shown as done, and frees its place (rule Q13).
 // It returns the coins the task paid now and a level they reached (rules
-// G2, G4, G6).
-func (s *Store) CompleteTask(ctx context.Context, userID, id string, now time.Time) (rewards.Paid, error) {
-	return s.changeStatus(ctx, userID, id, true, "", now)
+// G2, G4, G6). A household quest the user holds is reported done instead
+// (rule H5).
+func (s *Store) CompleteTask(ctx context.Context, userID, id string, now time.Time) (Completion, error) {
+	var c Completion
+	err := s.inTx(ctx, func(tx *sql.Tx) error {
+		current, err := loadState(ctx, tx, userID, id)
+		if err != nil {
+			return err
+		}
+		if current.household != "" {
+			c, err = reportQuest(ctx, tx, userID, id, current, now)
+			return err
+		}
+		c.Paid, err = payTask(ctx, tx, userID, id, current, now)
+		return err
+	})
+	return c, err
+}
+
+// payTask marks an open personal task done and pays for it.
+func payTask(ctx context.Context, tx *sql.Tx, userID, id string, current taskState, now time.Time) (rewards.Paid, error) {
+	if current.done {
+		return rewards.Paid{}, ErrAlreadyDone
+	}
+	if err := setTaskDone(ctx, tx, userID, id, current, true, "", store.Timestamp(now)); err != nil {
+		return rewards.Paid{}, err
+	}
+	coins, err := rewardTaskDone(ctx, tx, userID, id, current, now)
+	if err != nil {
+		return rewards.Paid{}, err
+	}
+	bonus, err := rewardStreak(ctx, tx, userID, current.routineOn, now)
+	if err != nil {
+		return rewards.Paid{}, err
+	}
+	paid, err := rewards.Settle(ctx, tx, userID, coins+bonus)
+	paid.StreakBonus = bonus
+	return paid, err
 }
 
 // ReopenTask makes a done task of the user open again (rule Q6). today is the
 // app's current date: a main quest on Today must fit into the limit again
-// (rule Q13).
+// (rule Q13). For a household quest it withdraws the report (rule H5).
 func (s *Store) ReopenTask(ctx context.Context, userID, id, today string, now time.Time) error {
 	if !store.ValidDate(today) {
 		return ErrInvalidToday
 	}
-	_, err := s.changeStatus(ctx, userID, id, false, today, now)
-	return err
-}
-
-// changeStatus moves a task between open and done and returns what a
-// completion paid. Asking for the state it already has is a conflict.
-func (s *Store) changeStatus(ctx context.Context, userID, id string, done bool, today string, now time.Time) (paid rewards.Paid, err error) {
-	err = s.inTx(ctx, func(tx *sql.Tx) error {
-		current, err := loadPersonal(ctx, tx, userID, id)
+	return s.inTx(ctx, func(tx *sql.Tx) error {
+		current, err := loadState(ctx, tx, userID, id)
 		if err != nil {
 			return err
 		}
-		if done && current.done {
-			return ErrAlreadyDone
+		if current.household != "" {
+			return withdrawReport(ctx, tx, id, current, now)
 		}
-		if !done && !current.done {
+		if !current.done {
 			return ErrNotDone
 		}
-		if err := setTaskDone(ctx, tx, userID, id, current, done, today, store.Timestamp(now)); err != nil || !done {
-			return err
-		}
-		coins, err := rewardTaskDone(ctx, tx, userID, id, current, now)
-		if err != nil {
-			return err
-		}
-		bonus, err := rewardStreak(ctx, tx, userID, current.routineOn, now)
-		if err != nil {
-			return err
-		}
-		paid, err = rewards.Settle(ctx, tx, userID, coins+bonus)
-		paid.StreakBonus = bonus
-		return err
+		return setTaskDone(ctx, tx, userID, id, current, false, today, store.Timestamp(now))
 	})
-	return paid, err
 }
 
 // setTaskDone stores the new state of a task whose current state is known to

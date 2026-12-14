@@ -160,6 +160,9 @@ func runMaintenance(ctx context.Context, ledgers *ledger.Store, taskStore *tasks
 		purge(ctx, "deleted tasks", func(ctx context.Context) (int64, error) {
 			return taskStore.PurgeDeletedTasks(ctx, now)
 		})
+		purge(ctx, "unconfirmed household quests", func(ctx context.Context) (int64, error) {
+			return taskStore.ReturnUnconfirmedQuests(ctx, now)
+		})
 		purge(ctx, "expired sessions", accounts.PurgeExpired)
 
 		backup(now)

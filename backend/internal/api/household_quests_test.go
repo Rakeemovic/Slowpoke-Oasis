@@ -158,3 +158,76 @@ func TestHouseholdQuestHolders(t *testing.T) {
 		t.Errorf("board after give-back: %+v, want the quest in the backlog", q)
 	}
 }
+
+// completeQuest checks off a held quest through the personal path and
+// returns whether it waits for confirmation.
+func completeQuest(t *testing.T, h http.Handler, token, questID string) bool {
+	t.Helper()
+	rec := doToken(t, h, http.MethodPost, "/me/tasks/"+questID+"/complete", token, nil)
+	expectStatus(t, "complete "+questID, rec.Code, http.StatusOK)
+	var out struct {
+		AwaitingConfirmation bool `json:"awaiting_confirmation"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+		t.Fatalf("decode %s: %v", rec.Body, err)
+	}
+	return out.AwaitingConfirmation
+}
+
+// H5, H6: the holder reports a quest done, another member with the right
+// confirms it; without such a member it counts as confirmed at once.
+func TestHouseholdQuestConfirmation(t *testing.T) {
+	h := newTestHandler(t)
+	bobID, bobToken := register(t, h, "bob")
+	carolID, carolToken := register(t, h, "carol")
+	lists, _ := householdWithCarol(t, h, bobToken)
+	household := lists[:len(lists)-len("/shopping-lists")]
+	board := household + "/quests"
+	add := func(title string) string {
+		rec := doToken(t, h, http.MethodPost, board, carolToken, map[string]any{"title": title})
+		id := decodeID(t, rec.Body.Bytes())
+		rec = doToken(t, h, http.MethodPost, board+"/"+id+"/take", carolToken, nil)
+		expectStatus(t, "carol pulls "+title, rec.Code, http.StatusNoContent)
+		return id
+	}
+
+	questID := add("Mop the floor")
+	if !completeQuest(t, h, carolToken, questID) {
+		t.Fatal("carol's report does not wait for confirmation")
+	}
+	quest := board + "/" + questID
+	rec := doToken(t, h, http.MethodPatch, quest+"?date=2026-12-14", carolToken, map[string]any{"points": 13})
+	expectStatus(t, "creator edits while reported", rec.Code, http.StatusConflict)
+	rec = doToken(t, h, http.MethodPost, quest+"/take", bobToken, nil)
+	expectStatus(t, "bob pulls a reported quest", rec.Code, http.StatusConflict)
+	rec = doToken(t, h, http.MethodPost, quest+"/confirm", carolToken, nil)
+	expectStatus(t, "carol confirms her own quest", rec.Code, http.StatusForbidden)
+
+	// The holder may take the report back and send it again.
+	rec = doToken(t, h, http.MethodPost, "/me/tasks/"+questID+"/reopen?date=2026-12-14", carolToken, nil)
+	expectStatus(t, "carol withdraws", rec.Code, http.StatusNoContent)
+	rec = doToken(t, h, http.MethodPost, quest+"/confirm", bobToken, nil)
+	expectStatus(t, "bob confirms an unreported quest", rec.Code, http.StatusConflict)
+	completeQuest(t, h, carolToken, questID)
+
+	rec = doToken(t, h, http.MethodPost, quest+"/confirm", bobToken, nil)
+	expectStatus(t, "bob confirms", rec.Code, http.StatusNoContent)
+	rec = doToken(t, h, http.MethodGet, quest, bobToken, nil)
+	var got taskResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || got.DoneAt == nil {
+		t.Fatalf("confirmed quest: %s, want done", rec.Body)
+	}
+	rec = doToken(t, h, http.MethodPost, "/me/tasks/"+questID+"/reopen?date=2026-12-14", carolToken, nil)
+	expectStatus(t, "carol reopens a confirmed quest", rec.Code, http.StatusConflict)
+
+	// Without the right, bob cannot confirm, and carol has nobody left.
+	rights := household + "/members/" + carolID + "/confirm-right"
+	rec = doToken(t, h, http.MethodPut, rights, carolToken, map[string]any{"allowed": false})
+	expectStatus(t, "member revokes", rec.Code, http.StatusForbidden)
+	bobRights := household + "/members/" + bobID + "/confirm-right"
+	rec = doToken(t, h, http.MethodPut, bobRights, bobToken, map[string]any{"allowed": false})
+	expectStatus(t, "owner revokes his own right", rec.Code, http.StatusNoContent)
+	if completeQuest(t, h, carolToken, add("Dust the shelves")) {
+		t.Error("with nobody to confirm, carol's quest still waits")
+	}
+}

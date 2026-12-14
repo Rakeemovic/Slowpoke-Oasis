@@ -44,8 +44,10 @@ type taskState struct {
 	// firstStep and firstStepDoneAt are empty when not set (rules Q21, Q22).
 	firstStep       string
 	firstStepDoneAt string
-	// household is the household of a household quest, empty for a personal task.
+	// household is the household of a household quest, empty for a personal
+	// task; reported is true while such a quest waits for confirmation (H5).
 	household string
+	reported  bool
 }
 
 // loadState reads a task the user holds that is not deleted (rule H3).
@@ -54,9 +56,9 @@ func loadState(ctx context.Context, tx *sql.Tx, userID, id string) (taskState, e
 	err := tx.QueryRowContext(ctx, `
 		SELECT COALESCE(category_id, ''), COALESCE(points, 0), COALESCE(focus_date, ''), COALESCE(routine_on, ''),
 		       done_at IS NOT NULL, is_warden, COALESCE(first_step, ''), COALESCE(first_step_done_at, ''),
-		       COALESCE(household_id, '')
+		       COALESCE(household_id, ''), reported_at IS NOT NULL
 		FROM task WHERE id = ? AND holder_id = ? AND deleted_at IS NULL`, id, userID,
-	).Scan(&st.categoryID, &st.points, &st.focusDate, &st.routineOn, &st.done, &st.warden, &st.firstStep, &st.firstStepDoneAt, &st.household)
+	).Scan(&st.categoryID, &st.points, &st.focusDate, &st.routineOn, &st.done, &st.warden, &st.firstStep, &st.firstStepDoneAt, &st.household, &st.reported)
 	return st, orNotFound(err, ErrTaskNotFound)
 }
 

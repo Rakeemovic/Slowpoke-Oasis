@@ -14,7 +14,7 @@ import (
 var (
 	ErrHouseholdCategory = errors.New("household quests have no category")
 	ErrNotQuestCreator   = errors.New("only the quest's creator or the household owner may change it")
-	ErrNotQuestOwner     = errors.New("only the household owner may assign quests")
+	ErrNotQuestOwner     = errors.New("only the household owner may do this")
 )
 
 // Actor is the household member acting on the board. IsOwner is true for the
@@ -35,7 +35,6 @@ type questState struct {
 	taskState
 	createdBy string
 	assignee  string
-	reported  bool
 }
 
 // loadQuest reads a household quest that is not deleted; quests of other
@@ -78,6 +77,9 @@ func (s *Store) UpdateHouseholdQuest(ctx context.Context, a Actor, householdID, 
 		}
 		if !a.mayChange(q.createdBy) {
 			return ErrNotQuestCreator
+		}
+		if q.reported {
+			return ErrQuestReported
 		}
 		if p.Points != nil {
 			if err := q.checkSizeChange(ctx, tx, q.assignee, id, *p.Points, p.Today); err != nil {
