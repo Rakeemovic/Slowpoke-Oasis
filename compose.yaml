@@ -18,6 +18,9 @@ services:
       REGISTRATION_OPEN: ${REGISTRATION_OPEN:-true}
       # Only needed when the web app is hosted somewhere else (comma-separated).
       CORS_ORIGINS: ${CORS_ORIGINS:-}
+      # The header your reverse proxy puts the client address in, e.g. X-Real-IP.
+      # Only behind a proxy that is the sole way in (docs/self-hosting.md).
+      CLIENT_IP_HEADER: ${CLIENT_IP_HEADER:-}
     volumes:
       - slowpoke-data:/data
 
