@@ -24,12 +24,13 @@ type CarryOver struct {
 }
 
 // carryOverDay returns the most recent day before today with open quests on
-// it, or "" if there is none.
+// it, or "" if there is none. A reported household quest is not open for
+// its holder any more (rule H5).
 func carryOverDay(ctx context.Context, q queryRower, userID, today string) (string, error) {
 	var day sql.NullString
 	err := q.QueryRowContext(ctx, `
 		SELECT MAX(focus_date) FROM task
-		WHERE holder_id = ? AND focus_date < ? AND done_at IS NULL AND deleted_at IS NULL`,
+		WHERE holder_id = ? AND focus_date < ? AND done_at IS NULL AND reported_at IS NULL AND deleted_at IS NULL`,
 		userID, today,
 	).Scan(&day)
 	return day.String, err
@@ -45,7 +46,7 @@ func (s *Store) CarryOverFor(ctx context.Context, userID, today string) (CarryOv
 		return CarryOver{}, err
 	}
 	rows, err := s.db.QueryContext(ctx, `SELECT `+taskColumns+` FROM task t
-		WHERE t.holder_id = ? AND t.focus_date = ? AND t.done_at IS NULL AND t.deleted_at IS NULL
+		WHERE t.holder_id = ? AND t.focus_date = ? AND t.done_at IS NULL AND t.reported_at IS NULL AND t.deleted_at IS NULL
 		ORDER BY t.created_at, t.id`, userID, day)
 	if err != nil {
 		return CarryOver{}, err
@@ -125,7 +126,7 @@ func (s *Store) AnswerCarryOver(ctx context.Context, userID, from, today string,
 func offeredSizes(ctx context.Context, tx *sql.Tx, userID, day string) (map[string]int, error) {
 	rows, err := tx.QueryContext(ctx, `
 		SELECT id, COALESCE(points, 0) FROM task
-		WHERE holder_id = ? AND focus_date = ? AND done_at IS NULL AND deleted_at IS NULL`, userID, day)
+		WHERE holder_id = ? AND focus_date = ? AND done_at IS NULL AND reported_at IS NULL AND deleted_at IS NULL`, userID, day)
 	if err != nil {
 		return nil, err
 	}

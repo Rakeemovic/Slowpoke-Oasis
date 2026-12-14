@@ -303,7 +303,7 @@ func (s *Server) todayView(w http.ResponseWriter, r *http.Request) {
 		Streak:      streakResponse{Weeks: list.Streak.Weeks, Resting: list.Streak.Resting, WeekDone: list.Streak.WeekDone},
 		WeeklyRest:  weeklyRestState{Due: list.WeeklyRest.Due, Path: list.WeeklyRest.Path}}
 	for _, t := range list.Main {
-		if t.DoneAt == "" {
+		if t.DoneAt == "" && t.ReportedAt == "" {
 			resp.OpenMain++
 		}
 	}

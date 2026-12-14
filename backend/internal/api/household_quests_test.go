@@ -55,6 +55,8 @@ func TestHouseholdQuestBoard(t *testing.T) {
 	expectStatus(t, "owner edits", rec.Code, http.StatusNoContent)
 	rec = doToken(t, h, http.MethodPatch, quest, carolToken, map[string]any{"points": 5})
 	expectStatus(t, "creator edits", rec.Code, http.StatusNoContent)
+	rec = doToken(t, h, http.MethodPatch, quest, carolToken, map[string]any{"first_step": "Get the bucket"})
+	expectStatus(t, "first step on a household quest", rec.Code, http.StatusBadRequest)
 
 	// The backlog quest is nobody's personal task yet (H3).
 	rec = doToken(t, h, http.MethodGet, "/me/tasks", carolToken, nil)

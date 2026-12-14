@@ -466,7 +466,7 @@ func (s *Store) ReopenTask(ctx context.Context, userID, id, today string, now ti
 			return err
 		}
 		if current.household != "" {
-			return withdrawReport(ctx, tx, id, current, now)
+			return withdrawReport(ctx, tx, userID, id, today, current, now)
 		}
 		if !current.done {
 			return ErrNotDone

@@ -71,8 +71,8 @@ func (s *Server) getHouseholdQuest(w http.ResponseWriter, r *http.Request) {
 }
 
 // PATCH /households/{household}/quests/{quest}?date=
-// Only the creator and the owner may change a quest (rule H1). The first
-// step is left out here; it belongs to personal quests for now.
+// Only the creator and the owner may change a quest (rule H1). Household
+// quests have no first step for now (400).
 func (s *Server) updateHouseholdQuest(w http.ResponseWriter, r *http.Request) {
 	a, ok := s.householdActor(w, r)
 	if !ok {
@@ -84,6 +84,10 @@ func (s *Server) updateHouseholdQuest(w http.ResponseWriter, r *http.Request) {
 	}
 	var req taskPatchRequest
 	if !decodeJSON(w, r, &req) {
+		return
+	}
+	if req.FirstStep != nil || req.FirstStepDone != nil {
+		writeError(w, http.StatusBadRequest, "household quests have no first step")
 		return
 	}
 	patch := tasks.TaskPatch{

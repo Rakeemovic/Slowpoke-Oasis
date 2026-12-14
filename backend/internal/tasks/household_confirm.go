@@ -48,13 +48,19 @@ func reportQuest(ctx context.Context, tx *sql.Tx, userID, id string, st taskStat
 }
 
 // withdrawReport lets the holder take back a report while it waits; a
-// confirmed quest stays done (rule H5).
-func withdrawReport(ctx context.Context, tx *sql.Tx, id string, st taskState, now time.Time) error {
+// confirmed quest stays done (rule H5). The quest is open again, so a main
+// quest on Today needs room there (rule Q13).
+func withdrawReport(ctx context.Context, tx *sql.Tx, userID, id, today string, st taskState, now time.Time) error {
 	switch {
 	case st.done:
 		return ErrQuestConfirmed
 	case !st.reported:
 		return ErrNotDone
+	}
+	if st.focusDate == today && st.points != QuickPoints {
+		if err := checkTodayRoom(ctx, tx, userID, id, today); err != nil {
+			return err
+		}
 	}
 	_, err := tx.ExecContext(ctx, `UPDATE task SET reported_at = NULL, updated_at = ? WHERE id = ?`,
 		store.Timestamp(now), id)
