@@ -54,13 +54,15 @@ export function QuestRow({
 }) {
   const { t } = useLexicon();
   const done = task.done_at !== null;
-  const step = done ? undefined : currentStep(task, onFirstStep, onNextStep);
+  // A reported household quest looks checked, but stays open until confirmed (rule H5).
+  const checked = done || task.reported_at !== null;
+  const step = checked ? undefined : currentStep(task, onFirstStep, onNextStep);
   return (
     <View>
       <View className="min-h-14 flex-row items-center">
         <Pressable
           role="checkbox"
-          aria-checked={done}
+          aria-checked={checked}
           aria-label={step ? `${step.label}: ${step.title}` : task.title}
           disabled={busy}
           onPress={step?.check ?? onToggle}
@@ -70,12 +72,12 @@ export function QuestRow({
             className={cn(
               "h-6 w-6 items-center justify-center rounded-full border-2",
               // Only colours change between the states (NativeWind, see KindButton).
-              done ? cn(HUE.border, HUE.fill) : "border-muted-foreground bg-transparent",
+              checked ? cn(HUE.border, HUE.fill) : "border-muted-foreground bg-transparent",
             )}>
-            {done && <Icon as={Check} size={14} className="text-primary-foreground" />}
+            {checked && <Icon as={Check} size={14} className="text-primary-foreground" />}
           </View>
         </Pressable>
-        <Link href={{ pathname: "/quests/[questId]", params: { questId: task.id } }} asChild>
+        <Link href={questHref(task)} asChild>
           <Pressable
             role="link"
             className="min-h-14 flex-1 flex-row items-center gap-3 py-3 pr-4 active:bg-accent web:hover:bg-accent/50">
@@ -100,7 +102,7 @@ export function QuestRow({
             {!onLater && <Icon as={ChevronRight} size={18} className="text-muted-foreground" />}
           </Pressable>
         </Link>
-        {onTimer && !done && (
+        {onTimer && !checked && (
           <Button
             variant="ghost"
             size="icon"
@@ -110,7 +112,7 @@ export function QuestRow({
             <Icon as={Timer} size={20} className={timing ? HUE.icon : "text-muted-foreground"} />
           </Button>
         )}
-        {onLater && !done && (
+        {onLater && !checked && (
           <Button variant="ghost" size="sm" onPress={onLater} disabled={busy} aria-label={`Later: ${task.title}`} className="mr-2">
             <Text className="text-muted-foreground">Later</Text>
           </Button>
@@ -126,6 +128,16 @@ export function QuestRow({
       )}
     </View>
   );
+}
+
+/** A household quest opens on its board's detail screen, any other in the quest editor. */
+export function questHref(task: Task) {
+  return task.household_id
+    ? {
+        pathname: "/households/[householdId]/quests/[questId]" as const,
+        params: { householdId: task.household_id, questId: task.id },
+      }
+    : { pathname: "/quests/[questId]" as const, params: { questId: task.id } };
 }
 
 /**

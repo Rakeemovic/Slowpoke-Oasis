@@ -1,5 +1,5 @@
 import { Swords } from "lucide-react-native";
-import { useCallback, useMemo } from "react";
+import { useCallback } from "react";
 import { ActivityIndicator, View } from "react-native";
 
 import { tasks } from "@/api/endpoints";
@@ -18,10 +18,7 @@ import { useQuestActions } from "@/hooks/use-quest-actions";
 import { today } from "@/lib/dates";
 import { moduleHue } from "@/lib/hues";
 import { useLexicon } from "@/lib/lexicon";
-import { questDetails } from "@/lib/quests";
-
-// Loaded outside the component, so the loaders stay stable without useCallback.
-const loadCategories = () => tasks.categories();
+import { loadQuestGroups, questDetails, questGroup } from "@/lib/quests";
 
 /**
  * Every quest of the user: open ones first (newest first), then the done
@@ -31,10 +28,9 @@ const loadCategories = () => tasks.categories();
 export default function BacklogScreen() {
   const { t } = useLexicon();
   const list = usePagedLoader(useCallback((limit: number, offset: number) => tasks.list(limit, offset), []));
-  const { data: categories } = useLoader(loadCategories);
+  const { data: groups } = useLoader(loadQuestGroups);
   const { busyId, toggle } = useQuestActions(list.reload);
 
-  const categoryNames = useMemo(() => new Map(categories?.map((c) => [c.id, c.name])), [categories]);
   const now = today();
   const open = list.items?.filter((task) => task.done_at === null) ?? [];
   const done = list.items?.filter((task) => task.done_at !== null) ?? [];
@@ -43,7 +39,7 @@ export default function BacklogScreen() {
     <QuestRow
       key={task.id}
       task={task}
-      details={questDetails(task, task.category_id ? categoryNames.get(task.category_id) : undefined, now)}
+      details={questDetails(task, questGroup(task, groups), now)}
       busy={busyId === task.id}
       onToggle={() => void toggle(task)}
     />

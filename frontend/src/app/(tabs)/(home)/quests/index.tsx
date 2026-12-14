@@ -1,6 +1,6 @@
 import { router } from "expo-router";
-import { DoorOpen, Flame } from "lucide-react-native";
-import { useCallback, useMemo, useState } from "react";
+import { DoorOpen, Flame, Users } from "lucide-react-native";
+import { useCallback, useState } from "react";
 import { Pressable, View } from "react-native";
 
 import { tasks } from "@/api/endpoints";
@@ -24,13 +24,10 @@ import { ENERGY_LEVELS, useEnergy, type Energy } from "@/lib/energy";
 import { DEFAULT_FOCUS_MINUTES, isFocusing, startFocus } from "@/lib/focus";
 import { moduleHue } from "@/lib/hues";
 import { useLexicon } from "@/lib/lexicon";
-import { questDetails } from "@/lib/quests";
+import { countQuestsToConfirm, loadQuestGroups, questDetails, questGroup } from "@/lib/quests";
 import { weekdayLabel } from "@/lib/routines";
 
 const HUE = moduleHue("quests");
-
-// Loaded outside the component, so the loader stays stable without useCallback.
-const loadCategories = () => tasks.categories();
 
 /**
  * Today, the door choice: three doors for the main quests of the day and the
@@ -47,13 +44,12 @@ export default function TodayScreen() {
   const { t } = useLexicon();
   // Asks for the app's today on every load, so a screen left open past midnight moves on.
   const view = useLoader(useCallback(() => tasks.today(today()), []));
-  const { data: categories } = useLoader(loadCategories);
+  const { data: groups } = useLoader(loadQuestGroups);
+  const { data: toConfirm } = useLoader(countQuestsToConfirm);
   const { busyId, toggle, checkFirstStep, checkNextStep, putOnToday, later } = useQuestActions(view.reload);
   const [picking, setPicking] = useState(false);
   // Before the first load the app's today stands in; the screen then uses the server's date.
   const [energy, setEnergy] = useEnergy(view.data?.date ?? today());
-
-  const categoryNames = useMemo(() => new Map(categories?.map((c) => [c.id, c.name])), [categories]);
 
   if (!view.data) {
     return (
@@ -68,7 +64,7 @@ export default function TodayScreen() {
   const room = Math.max(0, maxOpenMain - openMain);
 
   const row = (task: Task) => {
-    const details = questDetails(task, task.category_id ? categoryNames.get(task.category_id) : undefined, date, false);
+    const details = questDetails(task, questGroup(task, groups), date, false);
     const day = task.routine_on && task.routine_on !== date ? weekdayLabel(task.routine_on) : undefined;
     return (
       <QuestRow
@@ -98,6 +94,18 @@ export default function TodayScreen() {
             title={t("weeklyRest")}
             subtitle={`Look back on your week at the ${t("campfire").toLowerCase()}`}
             href="/campfire"
+          />
+        </ListSection>
+      )}
+      {!!toConfirm && (
+        <ListSection>
+          <ListRow
+            icon={Users}
+            hue={HUE}
+            title={`${toConfirm} ${(toConfirm === 1 ? t("quest") : t("quests")).toLowerCase()} to confirm`}
+            subtitle={`Done by others on your ${t("guild").toLowerCase()} board`}
+            href="/quests/guild"
+            chevron
           />
         </ListSection>
       )}

@@ -36,13 +36,24 @@ export function useQuestActions(reload: () => Promise<unknown>) {
 
   return {
     busyId,
-    /** Ticks an open quest off; opens a done one again (on Today it must fit, rule Q13). */
+    /**
+     * Ticks an open quest off; opens a done one again (on Today it must fit,
+     * rule Q13). A household quest is only reported done until another member
+     * confirms it; ticking it again takes the report back (rule H5).
+     */
     toggle: (task: Task) =>
       run(task, async () => {
         if (task.done_at !== null) {
           return tasks.reopen(task.id, today());
         }
+        if (task.reported_at !== null) {
+          await tasks.reopen(task.id, today());
+          return "Report taken back";
+        }
         const paid = await tasks.complete(task.id);
+        if (paid.awaiting_confirmation) {
+          return "Reported done, waiting for confirmation";
+        }
         celebrateLevel(paid, t);
         return doneMessage(`${t("quest")} done`, paid, t);
       }),

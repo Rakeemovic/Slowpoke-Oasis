@@ -10,6 +10,7 @@ import { EmptyState } from "@/components/empty-state";
 import { ErrorMessage } from "@/components/error-message";
 import { KindButton, Segmented } from "@/components/kind-button";
 import { ListRow, ListSection } from "@/components/list";
+import { questHref } from "@/components/quest-row";
 import { Screen } from "@/components/screen";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -18,11 +19,10 @@ import { useLoader } from "@/hooks/use-loader";
 import { errorMessage } from "@/lib/errors";
 import { moduleHue } from "@/lib/hues";
 import { useLexicon } from "@/lib/lexicon";
+import { BOARD_OPEN_LIMIT, mayConfirmQuest } from "@/lib/quests";
 
 /** How many done quests the board shows. */
 const DONE_SHOWN = 20;
-// shortcut: open quests load in one page of the server maximum; page them once a board grows past 500.
-const OPEN_LIMIT = 500;
 
 const loadHouseholds = async () => {
   const [list, me] = await Promise.all([households.list(), auth.me()]);
@@ -82,7 +82,7 @@ function Board({ householdId, userId }: { householdId: string; userId: string })
   const board = useLoader(
     useCallback(async () => {
       const [open, done, members] = await Promise.all([
-        households.quests.list(householdId, OPEN_LIMIT, 0, "open"),
+        households.quests.list(householdId, BOARD_OPEN_LIMIT, 0, "open"),
         households.quests.list(householdId, DONE_SHOWN, 0, "done"),
         households.members(householdId),
       ]);
@@ -109,11 +109,6 @@ function Board({ householdId, userId }: { householdId: string; userId: string })
       : id === userId
         ? "You"
         : (members.find((m) => m.user_id === id)?.username ?? "Former member");
-  const mayConfirm = members.find((m) => m.user_id === userId)?.can_confirm ?? false;
-  const questHref = (quest: Task) => ({
-    pathname: "/households/[householdId]/quests/[questId]" as const,
-    params: { householdId, questId: quest.id },
-  });
   const toConfirm = open.filter((q) => q.reported_at !== null);
   const free = open.filter((q) => q.assignee_id === null);
   const taken = open.filter((q) => q.assignee_id !== null && q.reported_at === null);
@@ -159,7 +154,7 @@ function Board({ householdId, userId }: { householdId: string; userId: string })
         {row(
           quest,
           own ? "Waiting for confirmation" : `Done by ${name(quest.assignee_id)}`,
-          !own && mayConfirm ? { label: "Confirm", onPress: () => setConfirming(quest) } : undefined,
+          mayConfirmQuest(quest, members, userId) ? { label: "Confirm", onPress: () => setConfirming(quest) } : undefined,
         )}
         {confirming?.id === quest.id && (
           <View className="px-4 pb-3">
