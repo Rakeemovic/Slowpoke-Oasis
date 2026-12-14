@@ -165,7 +165,7 @@ func (s *Server) updateTask(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	today, ok := s.today(w, r)
+	today, ok := s.questDay(w, r)
 	if !ok {
 		return
 	}
@@ -208,7 +208,7 @@ func (s *Server) reopenTask(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if today, ok := s.today(w, r); ok {
+	if today, ok := s.questDay(w, r); ok {
 		noContentOrFail(w, s.tasks.ReopenTask(r.Context(), userID, r.PathValue("task"), today, s.now()))
 	}
 }
@@ -258,7 +258,7 @@ func (s *Server) setRestWeek(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	today, ok := s.today(w, r)
+	today, ok := s.questDay(w, r)
 	if !ok {
 		return
 	}
@@ -288,7 +288,7 @@ func (s *Server) todayView(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	today, ok := s.today(w, r)
+	today, ok := s.questDay(w, r)
 	if !ok {
 		return
 	}
@@ -324,7 +324,7 @@ func (s *Server) putOnToday(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if today, ok := s.today(w, r); ok {
+	if today, ok := s.questDay(w, r); ok {
 		noContentOrFail(w, s.tasks.PutOnToday(r.Context(), userID, r.PathValue("task"), today, s.now()))
 	}
 }
@@ -335,7 +335,7 @@ func (s *Server) answerCarryOver(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	today, ok := s.today(w, r)
+	today, ok := s.questDay(w, r)
 	if !ok {
 		return
 	}
@@ -483,4 +483,19 @@ func noContentOrFail(w http.ResponseWriter, err error) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// questDay is today for the quest and coin endpoints: there the app's date may
+// be at most a day away from the server's, as moving it ahead would pay coins
+// early (rule Q34). Money endpoints keep any valid date through today.
+func (s *Server) questDay(w http.ResponseWriter, r *http.Request) (string, bool) {
+	today, ok := s.today(w, r)
+	if !ok {
+		return "", false
+	}
+	if err := tasks.CheckDay(today, s.now()); err != nil {
+		fail(w, err)
+		return "", false
+	}
+	return today, true
 }

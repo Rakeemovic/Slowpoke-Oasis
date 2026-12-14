@@ -145,3 +145,19 @@ func TestTodayBacklog(t *testing.T) {
 		t.Errorf("take off other user's task: err = %v, want ErrTaskNotFound", err)
 	}
 }
+
+func TestCheckDay(t *testing.T) {
+	now := time.Date(2026, 12, 14, 23, 30, 0, 0, time.UTC)
+	for day, want := range map[string]error{
+		"2026-12-13": nil,
+		"2026-12-14": nil,
+		"2026-12-15": nil,
+		"2026-12-12": ErrDayOutOfRange,
+		"2026-12-16": ErrDayOutOfRange,
+		"2026-12-21": ErrDayOutOfRange,
+	} {
+		if err := CheckDay(day, now); !errors.Is(err, want) {
+			t.Errorf("CheckDay(%s) = %v, want %v", day, err, want)
+		}
+	}
+}

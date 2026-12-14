@@ -10,7 +10,7 @@ import (
 // XP that never drops, undo on the same day only, and a history that keeps
 // a deleted reward's name (rules G8-G11).
 func TestTeahouseOverHTTP(t *testing.T) {
-	h := newTestHandler(t)
+	h := newTestHandlerOn(t, "2026-12-10")
 	_, bob := register(t, h, "bob")
 	_, alice := register(t, h, "alice")
 

@@ -29,7 +29,7 @@ func (s *Server) getWeeklyRest(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	today, ok := s.today(w, r)
+	today, ok := s.questDay(w, r)
 	if !ok {
 		return
 	}
@@ -62,7 +62,7 @@ func (s *Server) completeWeeklyRest(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	today, ok := s.today(w, r)
+	today, ok := s.questDay(w, r)
 	if !ok {
 		return
 	}

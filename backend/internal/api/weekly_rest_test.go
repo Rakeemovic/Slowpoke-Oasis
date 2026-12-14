@@ -8,7 +8,7 @@ import (
 )
 
 func TestWeeklyRest(t *testing.T) {
-	h := newTestHandler(t)
+	h := newTestHandlerOn(t, "2099-01-07")
 	_, bob := register(t, h, "bob")
 	// A date far ahead, so the account is older than the rest day (rule Q31).
 	const path = "/me/weekly-rest?date=2099-01-07"

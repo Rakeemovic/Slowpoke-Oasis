@@ -76,7 +76,7 @@ func (s *Server) createRoutine(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	today, ok := s.today(w, r)
+	today, ok := s.questDay(w, r)
 	if !ok {
 		return
 	}
@@ -116,7 +116,7 @@ func (s *Server) updateRoutine(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	today, ok := s.today(w, r)
+	today, ok := s.questDay(w, r)
 	if !ok {
 		return
 	}

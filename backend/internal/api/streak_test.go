@@ -9,7 +9,7 @@ import (
 // The weekly streak over HTTP: Today reports it, the last routine quest of
 // the week pays the bonus, and the rest week switch works (rules Q28-Q30).
 func TestStreakOverHTTP(t *testing.T) {
-	h := newTestHandler(t)
+	h := newTestHandlerOn(t, "2026-12-05")
 	_, bob := register(t, h, "bob")
 
 	// 2026-12-05 is a Saturday, the only day of the routine.

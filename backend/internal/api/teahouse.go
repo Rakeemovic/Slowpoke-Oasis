@@ -103,7 +103,7 @@ func (s *Server) redeemReward(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	today, ok := s.today(w, r)
+	today, ok := s.questDay(w, r)
 	if !ok {
 		return
 	}
@@ -121,7 +121,7 @@ func (s *Server) listRedemptions(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	today, ok := s.today(w, r)
+	today, ok := s.questDay(w, r)
 	if !ok {
 		return
 	}
@@ -145,7 +145,7 @@ func (s *Server) undoRedemption(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	today, ok := s.today(w, r)
+	today, ok := s.questDay(w, r)
 	if !ok {
 		return
 	}

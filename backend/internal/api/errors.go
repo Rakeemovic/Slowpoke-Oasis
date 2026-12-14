@@ -77,6 +77,7 @@ var statusByError = []struct {
 		tasks.ErrInvalidPoints,
 		tasks.ErrInvalidDueDate,
 		tasks.ErrInvalidStatus,
+		tasks.ErrDayOutOfRange,
 		tasks.ErrInvalidName,
 		tasks.ErrInvalidAttribute,
 		tasks.ErrInvalidToday,

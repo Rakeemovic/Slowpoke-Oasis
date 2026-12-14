@@ -22,7 +22,7 @@ func householdQuests(t *testing.T, h http.Handler, board, token string) []taskRe
 // H1: every member adds quests to the board; only the creator and the owner
 // change or delete them; outsiders and personal paths do not see them.
 func TestHouseholdQuestBoard(t *testing.T) {
-	h := newTestHandler(t)
+	h := newTestHandlerOn(t, "2026-12-14")
 	_, bobToken := register(t, h, "bob")
 	_, carolToken := register(t, h, "carol")
 	_, erinToken := register(t, h, "erin")
@@ -112,7 +112,7 @@ func TestHouseholdQuestCreatorLeaves(t *testing.T) {
 // H2, H3: members pull quests, the owner pushes them, the holder gives them
 // back; a held quest is part of the holder's personal backlog and Today.
 func TestHouseholdQuestHolders(t *testing.T) {
-	h := newTestHandler(t)
+	h := newTestHandlerOn(t, "2026-12-14")
 	bobID, bobToken := register(t, h, "bob")
 	carolID, carolToken := register(t, h, "carol")
 	daveID, _ := register(t, h, "dave")
@@ -179,7 +179,7 @@ func completeQuest(t *testing.T, h http.Handler, token, questID string) bool {
 // H5, H6: the holder reports a quest done, another member with the right
 // confirms it; without such a member it counts as confirmed at once.
 func TestHouseholdQuestConfirmation(t *testing.T) {
-	h := newTestHandler(t)
+	h := newTestHandlerOn(t, "2026-12-14")
 	bobID, bobToken := register(t, h, "bob")
 	carolID, carolToken := register(t, h, "carol")
 	lists, _ := householdWithCarol(t, h, bobToken)

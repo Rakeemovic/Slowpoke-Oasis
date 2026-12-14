@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/Rakeemovic/slowpoke-oasis/backend/internal/auth"
 	"github.com/Rakeemovic/slowpoke-oasis/backend/internal/ledger"
@@ -24,6 +25,20 @@ var testTokens = map[string]string{}
 func newTestHandler(t *testing.T) http.Handler {
 	t.Helper()
 	return newTestServer(t).Routes()
+}
+
+// newTestHandlerOn is newTestHandler with the server's clock at noon UTC on
+// day, for tests that send fixed app dates to quest and coin endpoints, which
+// accept only dates near the server's (rule Q34).
+func newTestHandlerOn(t *testing.T, day string) http.Handler {
+	t.Helper()
+	s := newTestServer(t)
+	noon, err := time.Parse(time.DateOnly, day)
+	if err != nil {
+		t.Fatalf("parse day: %v", err)
+	}
+	s.now = func() time.Time { return noon.Add(12 * time.Hour) }
+	return s.Routes()
 }
 
 // newTestServer is newTestHandler for tests that change the server's settings

@@ -142,7 +142,7 @@ func (s *Server) reopenSubtask(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if today, ok := s.today(w, r); ok {
+	if today, ok := s.questDay(w, r); ok {
 		noContentOrFail(w, s.tasks.ReopenSubtask(r.Context(), userID, r.PathValue("task"), r.PathValue("subtask"), today, s.now()))
 	}
 }
