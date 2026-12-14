@@ -130,7 +130,7 @@ Personal tasks ("quests" in game mode) and the Today view. Coins and XP build on
 
 | ID | Rule | Enforced by |
 |---|---|---|
-| Q1 | A task belongs to exactly one user (`task.user_id`). Only that user sees or changes it, through `/me/tasks`; for everyone else it does not exist (404), so nobody learns that it exists. | DB + App |
+| Q1 | A task belongs to exactly one user (`task.user_id`). Only that user sees or changes it, through `/me/tasks`; for everyone else it does not exist (404), so nobody learns that it exists. Household quests are the exception (H1–H7). | DB + App |
 | Q2 | `title` is required, trimmed and has 1 to 200 characters; `note` is optional, at most 2000 characters. A task can be created with a title only (quick capture); everything else can be added later. | DB + App |
 | Q3 | `points` is the size: 1, 2, 3, 5, 8 or 13 (XS, S, M, L, XL, XXL, Fibonacci), or empty for no size (0 in the API removes it). Size XS is the quick quest (under two minutes) that does not count toward the main quests of the day (issue #48); there is no separate flag. | DB + App |
 | Q4 | `due_on` is an optional date as YYYY-MM-DD. The app shows it neutrally; a passed date makes nothing red and the server knows no "overdue" state. | DB + App |
@@ -164,17 +164,31 @@ Personal tasks ("quests" in game mode) and the Today view. Coins and XP build on
 | Q32 | `POST /me/weekly-rest?date=` completes the open weekly rest (201, answered like a completion with `coins` and `level_reached`; 409 if none is open). It pays 2 coins (reason `weekly_rest`), once per rest day, counting for XP but no attribute. | DB + App |
 | Q33 | The weekly path is optional: up to 3 intentions, each trimmed, empty ones dropped, at most 200 characters (else 400), sent as `path` when completing. It stays until the next rest day; there is nothing to check off. | DB + App |
 
+## Household quests (`task` with `household_id`)
+
+The household quest board (issue #71): quests of a household that members take on. They are rows in `task` with `household_id` set, so sizes and Today work as for personal tasks. Decided 2026-12-14 in #71 and #101.
+
+| ID | Rule | Enforced by |
+|---|---|---|
+| H1 | Every member may add a quest to the board (`POST /households/{household}/quests`); `user_id` is its creator. Only the creator and the household owner may change or delete it (403 otherwise); a quest waiting for confirmation cannot be changed (409). Household quests have no category (400) and are never routine quests; a quest stays personal or household for good. Non-members get 404 for the board and its quests. A member who leaves hands the quests they created over to `former-member`. | DB + App |
+| H2 | A quest in the backlog has no holder (`assignee_id` empty). A member pulls it (`POST …/quests/{quest}/take`, no limit; held by someone else → 409). The owner pushes an open quest to any member (`PUT …/quests/{quest}/assignee` with `user_id`; members → 403, non-members → 404), also one another member holds. The holder rejects or gives it back (`POST …/quests/{quest}/give-back`, others → 403); it returns to the backlog. A quest waiting for confirmation does not change hands (409). Changing hands takes the quest off the old holder's Today. A member who leaves gives back the open quests they hold. | DB + App |
+| H3 | A held quest belongs to the holder's personal views like their own tasks (`holder_id`): `/me/tasks`, Today and its limit of main quests (Q13), carry-over. Through `/me/tasks` the holder may read it, put it on Today and check it off, but not change or delete it (409 for changes, 404 for deletes); that happens on the board. | App |
+| H4 | `GET /households/{household}/quests?status=` lists the board like `/me/tasks` (open first, newest first, then done). Quests answer `household_id`, `created_by`, `assignee_id` and `reported_at`. | App |
+| H5 | Checking off a held quest (`POST /me/tasks/{task}/complete`) reports it done (`reported_at`, answer `awaiting_confirmation: true`). Another member with the right confirms it (`POST …/quests/{quest}/confirm`; the holder → 403, not reported → 409); the confirmation is final, the app asks first. Until then the holder may take the report back (`POST /me/tasks/{task}/reopen`); a confirmed quest cannot be reopened (409). A report that waits longer than 48 hours sends the quest back to the backlog (cleanup job, hourly). | App |
+| H6 | Every member may confirm quests of others from the start; the owner takes the right away or gives it back (`PUT /households/{household}/members/{user}/confirm-right` with `allowed`; members → 403). Member lists show `can_confirm`. Without another member who has the right, a reported quest counts as confirmed at once. | DB + App |
+| H7 | A confirmed quest pays its holder its size (1 without a size) once, reason `household_quest`. These coins are spendable but count for no XP and no attribute until households have task categories (#197). The household gets 20 % on top as its own entry (reason `household_share`), stored in tenths of a coin so that it stays exact. | DB + App |
+
 ## Coins (`coin_entry`)
 
 Coins reward finished quests (issue #62); the XP they add up to make the level (issue #63). They are a game currency, kept apart from money and never exchanged for euros.
 
 | ID | Rule | Enforced by |
 |---|---|---|
-| G1 | Every coin earned or spent is one entry in `coin_entry` with an owner: a user or a household, never both (CHECK). The amount is never 0. A user's coins are removed when the account is deleted; household coins come with the household board (#71). | DB |
+| G1 | Every coin earned or spent is one entry in `coin_entry` with an owner: a user or a household, never both (CHECK). The amount is never 0. A user's coins are removed when the account is deleted. Household entries hold the household's share of confirmed quests in tenths of a coin (H7). | DB |
 | G2 | Personal tasks credit coins at once when they are checked off, without a confirmation (decided 2026-12-10). A normal task pays its size in points (XS 1, S 2, M 3, L 5, XL 8, XXL 13), without a size 1; its subtasks pay nothing. A warden's subtask pays its size (XS 1, S 2, M 3, without a size 1) when it is checked off while the task is a warden. When all subtasks of a warden are done, it pays a bonus of 21 coins; a warden completed with open subtasks pays no bonus, a warden without subtasks pays nothing. Sizes count as they are when the coins are credited. | App |
-| G3 | Each entry names its reason (`task`, `subtask`, `warden_bonus`, `streak_bonus`, `weekly_rest`) and its cause (`task_id`, `subtask_id`, `week_of` for the streak bonus). The cause is cleared when the task or subtask is removed for good; the entry and its coins stay. | DB + App |
+| G3 | Each entry names its reason (`task`, `subtask`, `warden_bonus`, `streak_bonus`, `weekly_rest`, `reward`, `household_quest`, `household_share`) and its cause (`task_id`, `subtask_id`, `week_of` for the streak bonus). The cause is cleared when the task or subtask is removed for good; the entry and its coins stay. | DB + App |
 | G4 | A cause pays once: a task its coins and its bonus once each, a subtask once (unique indexes). Reopening, checking off again, deleting or purging never pays again and never takes coins back. `POST /me/tasks/{task}/complete` answers `coins` (what it paid now, 0 if it had paid before), `POST …/subtasks/{subtask}/complete` answers `coins` next to `task_done`. | DB + App |
-| G5 | `GET /me/coins` answers `balance` (sum of all entries) and `xp` (sum of all coins ever earned, positive entries only). Both are computed, never stored; XP never drops. | App |
+| G5 | `GET /me/coins` answers `balance` (sum of all entries) and `xp` (sum of all coins ever earned, positive entries only, without `household_quest` coins, H7). Both are computed, never stored; XP never drops. | App |
 | G6 | The level (floor) follows from XP: level n starts at 5 × (n − 1) × (n + 2) XP for levels 2 to 20 (20, 50, 90, … 2,090), every further level costs 200 XP more (21 at 2,290); level 1 starts at 0 and there is no highest level (decided 2026-12-05). Layers: 1 Sand Vaults (levels 1–4), 2 Crystal Grottos (5–10), 3 Sunken City (11–16), 4 Star Maw (17–20), 5 The Deep (21 and up); the app names them through the lexicon ("Stage 1" to "Stage 5" in neutral mode). `GET /me/coins` adds `level`, `layer`, `level_xp` (where the level starts) and `next_level_xp`. A completion that reaches a new level answers `level_reached` next to `coins`. | App |
 | G7 | Each of the six character attributes (strength, dexterity, constitution, intelligence, wisdom, charisma; decided in #61) is the sum of the coins earned for quests whose category carried it when the coins were credited. Coins of a quest marked as taking courage also count for wisdom, once if its category is wisdom already. Each coin entry stores the attribute and the courage mark at the time of the credit, so changing the category or purging the quest never moves or removes points; attributes never drop (decided 2026-12-10). `GET /me/coins` adds `attributes` with all six. | App |
 | G8 | Each user has their own teahouse rewards (decided 2026-12-10 in #65): a name (1–100 characters), a course (`tea`, `meal` or `sweets`, which only groups the menu) and a price of 1 to 9,999 coins set by the user; at most 50 rewards. Only the owner sees, changes or deletes them; another user's reward answers 404. Deleting is final. `GET /me/rewards` lists them by course (tea, meal, sweets), then price. | DB + App |
@@ -293,7 +307,13 @@ Every member of a household may read its ledger and book in it. Changing an exis
 | Reconcile an account and book a correction (L9, X22) | The owner of the ledger (in a household the household owner). |
 | Give earlier bookings of a recurring payment the new category (R9) | The owner for all bookings; a member for their own. |
 | Give later or all bookings the new category, which also changes the payment (R9) | The owner of the ledger. |
-| See the members of a household | Every member. Only the user ID, username and role are shown; the display name and other personal data stay hidden. |
+| Add a household quest, pull it, report it done | Every member (H1, H2, H5). |
+| Change or delete a household quest | Its creator and the household owner (H1). |
+| Assign a household quest to a member | The household owner (H2). |
+| Give back or reject a household quest | The member who holds it (H2). |
+| Confirm a household quest | Every member with the confirmation right, except its holder (H5, H6). |
+| Take away or give back the confirmation right | The household owner (H6). |
+| See the members of a household | Every member. Only the user ID, username, role and confirmation right are shown; the display name and other personal data stay hidden. |
 | Add a household member | The household owner. |
 | Remove a household member | The household owner. Every member may leave by removing themselves. |
 | Hand over the owner role | The household owner, to another member. The previous owner becomes a regular member, so a household always has exactly one owner. The handover takes effect immediately. |
