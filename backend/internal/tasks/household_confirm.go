@@ -73,9 +73,25 @@ func confirmQuest(ctx context.Context, tx *sql.Tx, id, holder, confirmer string,
 	return rewardQuest(ctx, tx, holder, id, now)
 }
 
-// rewardQuest pays the holder of a confirmed household quest.
+// rewardQuest pays the holder of a confirmed household quest its size, once,
+// and books 20 % on top for the household (rule H7). The holder's coins
+// raise no XP, so no level can be reached.
 func rewardQuest(ctx context.Context, tx *sql.Tx, holder, id string, now time.Time) (rewards.Paid, error) {
-	return rewards.Paid{}, nil
+	var points int
+	var householdID string
+	err := tx.QueryRowContext(ctx, `SELECT COALESCE(points, 0), household_id FROM task WHERE id = ?`, id).
+		Scan(&points, &householdID)
+	if err != nil {
+		return rewards.Paid{}, err
+	}
+	coins, err := rewards.CreditOnce(ctx, tx, rewards.Credit{
+		UserID: holder, Amount: coinsFor(points), Reason: rewards.ReasonHouseholdQuest, TaskID: id,
+	}, now)
+	if err != nil || coins == 0 {
+		return rewards.Paid{}, err
+	}
+	err = rewards.CreditHousehold(ctx, tx, householdID, id, rewards.HouseholdShareTenths(coins), now)
+	return rewards.Paid{Coins: coins}, err
 }
 
 // ConfirmQuest lets a member confirm a quest that another member reported

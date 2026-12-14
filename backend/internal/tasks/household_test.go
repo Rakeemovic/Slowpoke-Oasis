@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"testing"
 	"time"
+
+	"github.com/Rakeemovic/slowpoke-oasis/backend/internal/rewards"
 )
 
 // householdOf puts u1 (owner) and u2 into household h1.
@@ -68,5 +70,38 @@ func TestHouseholdQuestTriggers(t *testing.T) {
 		if _, err := db.Exec(q, id); err == nil {
 			t.Errorf("%s: no error", what)
 		}
+	}
+}
+
+// H7: the holder gets the quest's size as spendable coins without XP, the
+// household 20 % on top in tenths of a coin, once.
+func TestHouseholdQuestCoins(t *testing.T) {
+	db, s := setup(t)
+	householdOf(t, db)
+	ctx := context.Background()
+	id, err := s.CreateTask(ctx, NewTask{UserID: "u1", HouseholdID: "h1", Title: "Mop", Points: 5, IsCourage: true}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.TakeQuest(ctx, Actor{UserID: "u2"}, "h1", id, now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.CompleteTask(ctx, "u2", id, now); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ConfirmQuest(ctx, Actor{UserID: "u1", IsOwner: true}, "h1", id, now); err != nil {
+		t.Fatal(err)
+	}
+
+	sum, err := rewards.New(db).Summary(ctx, "u2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sum.Balance != 5 || sum.XP != 0 || sum.Attributes["wisdom"] != 0 {
+		t.Errorf("u2: balance %d, XP %d, wisdom %d; want 5, 0, 0", sum.Balance, sum.XP, sum.Attributes["wisdom"])
+	}
+	var tenths int
+	if err := db.QueryRow(`SELECT SUM(amount) FROM coin_entry WHERE household_id = 'h1'`).Scan(&tenths); err != nil || tenths != 10 {
+		t.Errorf("household share: %d tenths, %v; want 10 (1 coin)", tenths, err)
 	}
 }
