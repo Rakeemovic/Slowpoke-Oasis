@@ -110,6 +110,10 @@ function Board({ householdId, userId }: { householdId: string; userId: string })
         ? "You"
         : (members.find((m) => m.user_id === id)?.username ?? "Former member");
   const mayConfirm = members.find((m) => m.user_id === userId)?.can_confirm ?? false;
+  const questHref = (quest: Task) => ({
+    pathname: "/households/[householdId]/quests/[questId]" as const,
+    params: { householdId, questId: quest.id },
+  });
   const toConfirm = open.filter((q) => q.reported_at !== null);
   const free = open.filter((q) => q.assignee_id === null);
   const taken = open.filter((q) => q.assignee_id !== null && q.reported_at === null);
@@ -128,27 +132,35 @@ function Board({ householdId, userId }: { householdId: string; userId: string })
     }
   }
 
+  /** A quest that opens its detail screen; the action button sits beside the link, never inside it. */
+  const row = (quest: Task, subtitle?: string, action?: { label: string; onPress: () => void }) => (
+    <View key={quest.id} className="flex-row items-center">
+      <View className="flex-1">
+        <ListRow title={quest.title} subtitle={subtitle} href={questHref(quest)} chevron />
+      </View>
+      {action && (
+        <Button
+          size="sm"
+          variant="outline"
+          className="mr-3"
+          onPress={action.onPress}
+          disabled={busyId === quest.id}
+          aria-label={`${action.label}: ${quest.title}`}>
+          <Text>{action.label}</Text>
+        </Button>
+      )}
+    </View>
+  );
+
   const confirmRow = (quest: Task) => {
     const own = quest.assignee_id === userId;
     return (
       <View key={quest.id}>
-        <ListRow
-          title={quest.title}
-          subtitle={own ? "Waiting for confirmation" : `Done by ${name(quest.assignee_id)}`}
-          trailing={
-            !own &&
-            mayConfirm && (
-              <Button
-                size="sm"
-                variant="outline"
-                onPress={() => setConfirming(quest)}
-                disabled={busyId === quest.id}
-                aria-label={`Confirm: ${quest.title}`}>
-                <Text>Confirm</Text>
-              </Button>
-            )
-          }
-        />
+        {row(
+          quest,
+          own ? "Waiting for confirmation" : `Done by ${name(quest.assignee_id)}`,
+          !own && mayConfirm ? { label: "Confirm", onPress: () => setConfirming(quest) } : undefined,
+        )}
         {confirming?.id === quest.id && (
           <View className="px-4 pb-3">
             <ConfirmPanel
@@ -183,43 +195,20 @@ function Board({ householdId, userId }: { householdId: string; userId: string })
       {toConfirm.length > 0 && <ListSection title="To confirm">{toConfirm.map(confirmRow)}</ListSection>}
       {free.length > 0 && (
         <ListSection title="Open">
-          {free.map((quest) => (
-            <ListRow
-              key={quest.id}
-              title={quest.title}
-              trailing={
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onPress={() =>
-                    void run(quest, () => households.quests.take(householdId, quest.id), `${t("quest")} taken`)
-                  }
-                  disabled={busyId === quest.id}
-                  aria-label={`Take: ${quest.title}`}>
-                  <Text>Take</Text>
-                </Button>
-              }
-            />
-          ))}
+          {free.map((quest) =>
+            row(quest, undefined, {
+              label: "Take",
+              onPress: () =>
+                void run(quest, () => households.quests.take(householdId, quest.id), `${t("quest")} taken`),
+            }),
+          )}
         </ListSection>
       )}
       {taken.length > 0 && (
-        <ListSection title="Taken">
-          {taken.map((quest) => (
-            <ListRow
-              key={quest.id}
-              title={quest.title}
-              subtitle={name(quest.assignee_id)}
-            />
-          ))}
-        </ListSection>
+        <ListSection title="Taken">{taken.map((quest) => row(quest, name(quest.assignee_id)))}</ListSection>
       )}
       {done.length > 0 && (
-        <ListSection title="Done">
-          {done.map((quest) => (
-            <ListRow key={quest.id} title={quest.title} subtitle={name(quest.assignee_id)} />
-          ))}
-        </ListSection>
+        <ListSection title="Done">{done.map((quest) => row(quest, name(quest.assignee_id)))}</ListSection>
       )}
       <ErrorMessage message={board.error} onRetry={board.reload} />
     </>
