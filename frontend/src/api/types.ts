@@ -25,6 +25,8 @@ export interface Member {
   user_id: string;
   username: string;
   role: Role;
+  /** Whether the member may confirm household quests; the owner can take it away (rule H6). */
+  can_confirm: boolean;
 }
 
 /** What kind of spending an expense category stands for (rule K5). Income categories have none. */
@@ -569,6 +571,13 @@ export interface Task {
   /** Set on the quest of a routine, with its day as YYYY-MM-DD (rule Q24). */
   routine_id?: string;
   routine_on?: string;
+  /** Set on a household quest, with the member who added it (rule H1). */
+  household_id?: string;
+  created_by?: string;
+  /** The member holding a household quest; null while it waits in the household backlog (rule H2). */
+  assignee_id: string | null;
+  /** Set once the holder reported a household quest done; it waits for another member (rule H5). */
+  reported_at: string | null;
   /** null while the task is open. */
   done_at: string | null;
   created_at: string;
@@ -631,6 +640,11 @@ export interface Paid {
   level_reached?: number;
   /** The part of coins that is the weekly streak bonus (rule Q30); left out without one. */
   streak_bonus?: number;
+}
+
+/** What checking off a quest paid; a household quest may instead wait for confirmation (rule H5). */
+export interface Completion extends Paid {
+  awaiting_confirmation: boolean;
 }
 
 /** The user's coins and level (rules G5, G6). */
