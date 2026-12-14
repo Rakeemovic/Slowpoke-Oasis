@@ -161,7 +161,7 @@ func TestAccountDeletionRemovesTasks(t *testing.T) {
 // Today over HTTP: putting quests on the day, the limit of 3 open main
 // quests, quick quests apart, and the date from ?date= (rules Q12-Q14).
 func TestTodayOverHTTP(t *testing.T) {
-	h := newTestHandler(t)
+	h := newTestHandlerOn(t, "2026-12-05")
 	_, bob := register(t, h, "bob")
 	newTask := func(title string, points int) string {
 		rec := doToken(t, h, http.MethodPost, "/me/tasks", bob, map[string]any{"title": title, "points": points})
@@ -220,7 +220,7 @@ func TestTodayOverHTTP(t *testing.T) {
 
 // Today offers yesterday's open quests and the answer picks some up (rule Q15).
 func TestCarryOverOverHTTP(t *testing.T) {
-	h := newTestHandler(t)
+	h := newTestHandlerOn(t, "2026-12-05")
 	_, bob := register(t, h, "bob")
 	var ids []string
 	for _, title := range []string{"a", "b"} {
@@ -261,5 +261,35 @@ func TestCarryOverOverHTTP(t *testing.T) {
 	}
 	if today.CarryOver != nil || len(today.Main) != 1 || today.Main[0].ID != ids[0] {
 		t.Errorf("today after answering = %+v, want only a and no offer", today)
+	}
+}
+
+// TestQuestDayNearServer checks rule Q34: quest and coin endpoints take the
+// app's date only within a day of the server's; money endpoints take any.
+func TestQuestDayNearServer(t *testing.T) {
+	h := newTestHandlerOn(t, "2026-12-14")
+	_, bob := register(t, h, "bob")
+	for date, want := range map[string]int{
+		"2026-12-13": http.StatusOK,
+		"2026-12-15": http.StatusOK,
+		"2026-12-16": http.StatusBadRequest,
+		"2026-12-07": http.StatusBadRequest,
+	} {
+		if rec := doToken(t, h, http.MethodGet, "/me/today?date="+date, bob, nil); rec.Code != want {
+			t.Errorf("today on %s: status %d, want %d", date, rec.Code, want)
+		}
+	}
+	if rec := doToken(t, h, http.MethodGet, "/me/today", bob, nil); rec.Code != http.StatusOK {
+		t.Errorf("today without a date: status %d, want 200", rec.Code)
+	}
+
+	var me struct {
+		PersonalLedgerID string `json:"personal_ledger_id"`
+	}
+	if err := json.Unmarshal(doToken(t, h, http.MethodGet, "/me", bob, nil).Body.Bytes(), &me); err != nil {
+		t.Fatal(err)
+	}
+	if rec := doToken(t, h, http.MethodGet, "/ledgers/"+me.PersonalLedgerID+"/safe-to-spend?date=2027-03-01", bob, nil); rec.Code != http.StatusOK {
+		t.Errorf("safe to spend far ahead: status %d, want 200", rec.Code)
 	}
 }

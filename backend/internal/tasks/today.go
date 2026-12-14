@@ -225,3 +225,26 @@ func (s *Store) queryTasks(ctx context.Context, query string, args ...any) ([]Ta
 	}
 	return out, rows.Err()
 }
+
+// MaxDaySkew is how many days the app's date may be away from the server's:
+// time zones span UTC−12 to UTC+14, so a real device is never further off.
+const MaxDaySkew = 1
+
+// ErrDayOutOfRange is returned for an app date further than MaxDaySkew from
+// the server's date (rule Q34).
+var ErrDayOutOfRange = errors.New("the date is more than a day away from the server's date; check the device's date and time")
+
+// CheckDay rejects an app date (YYYY-MM-DD, already validated) that is more
+// than MaxDaySkew days from now's date, so a client cannot move the day ahead
+// to collect coins early (rule Q34).
+func CheckDay(day string, now time.Time) error {
+	d, err := time.Parse(time.DateOnly, day)
+	if err != nil {
+		return err
+	}
+	server, _ := time.Parse(time.DateOnly, now.Format(time.DateOnly))
+	if days := d.Sub(server).Hours() / 24; days > MaxDaySkew || days < -MaxDaySkew {
+		return ErrDayOutOfRange
+	}
+	return nil
+}

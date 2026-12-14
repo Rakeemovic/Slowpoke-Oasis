@@ -9,7 +9,7 @@ import (
 // Routines over HTTP: create one, Today lists its quest, other users cannot
 // see it, archiving works, and deleting the account removes it (rules Q23-Q27).
 func TestRoutinesOverHTTP(t *testing.T) {
-	h := newTestHandler(t)
+	h := newTestHandlerOn(t, "2026-12-05")
 	_, bob := register(t, h, "bob")
 	_, alice := register(t, h, "alice")
 

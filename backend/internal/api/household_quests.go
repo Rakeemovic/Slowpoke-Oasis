@@ -78,7 +78,7 @@ func (s *Server) updateHouseholdQuest(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	today, ok := s.today(w, r)
+	today, ok := s.questDay(w, r)
 	if !ok {
 		return
 	}

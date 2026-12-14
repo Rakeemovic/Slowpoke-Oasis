@@ -9,7 +9,7 @@ import (
 // Subtasks over HTTP: a warden's sized subtasks, the order, completing the
 // task with the last subtask and the status codes (rules Q16-Q20).
 func TestSubtasksOverHTTP(t *testing.T) {
-	h := newTestHandler(t)
+	h := newTestHandlerOn(t, "2026-12-05")
 	_, bob := register(t, h, "bob")
 	_, alice := register(t, h, "alice")
 
