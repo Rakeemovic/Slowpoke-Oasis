@@ -59,7 +59,7 @@ func orNotFound(err, notFound error) error {
 // weeks.
 func RemoveUserData(ctx context.Context, tx *sql.Tx, userID string) error {
 	for _, q := range []string{
-		`DELETE FROM task WHERE user_id = ?`,
+		`DELETE FROM task WHERE user_id = ? AND household_id IS NULL`,
 		`DELETE FROM routine WHERE user_id = ?`,
 		`DELETE FROM rest_week WHERE user_id = ?`,
 		`DELETE FROM weekly_rest WHERE user_id = ?`,

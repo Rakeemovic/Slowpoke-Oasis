@@ -91,7 +91,7 @@ func (s *Store) WeeklyRest(ctx context.Context, userID, today string) (WeeklyRes
 	}
 	// shortcut: done_at and created_at are UTC, so a quest done near midnight may count for the next day.
 	wr.Quests, err = s.queryTasks(ctx, `SELECT `+taskColumns+` FROM task t
-		WHERE t.user_id = ? AND t.deleted_at IS NULL AND substr(t.done_at, 1, 10) BETWEEN ? AND ?
+		WHERE t.holder_id = ? AND t.deleted_at IS NULL AND substr(t.done_at, 1, 10) BETWEEN ? AND ?
 		ORDER BY t.done_at, t.id`, userID, wr.From, wr.Until)
 	if err != nil {
 		return WeeklyRest{}, err

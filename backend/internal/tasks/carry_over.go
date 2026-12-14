@@ -29,7 +29,7 @@ func carryOverDay(ctx context.Context, q queryRower, userID, today string) (stri
 	var day sql.NullString
 	err := q.QueryRowContext(ctx, `
 		SELECT MAX(focus_date) FROM task
-		WHERE user_id = ? AND focus_date < ? AND done_at IS NULL AND deleted_at IS NULL`,
+		WHERE holder_id = ? AND focus_date < ? AND done_at IS NULL AND deleted_at IS NULL`,
 		userID, today,
 	).Scan(&day)
 	return day.String, err
@@ -45,7 +45,7 @@ func (s *Store) CarryOverFor(ctx context.Context, userID, today string) (CarryOv
 		return CarryOver{}, err
 	}
 	rows, err := s.db.QueryContext(ctx, `SELECT `+taskColumns+` FROM task t
-		WHERE t.user_id = ? AND t.focus_date = ? AND t.done_at IS NULL AND t.deleted_at IS NULL
+		WHERE t.holder_id = ? AND t.focus_date = ? AND t.done_at IS NULL AND t.deleted_at IS NULL
 		ORDER BY t.created_at, t.id`, userID, day)
 	if err != nil {
 		return CarryOver{}, err
@@ -107,12 +107,12 @@ func (s *Store) AnswerCarryOver(ctx context.Context, userID, from, today string,
 		ts := store.Timestamp(now)
 		if _, err := tx.ExecContext(ctx, `
 			UPDATE task SET focus_date = NULL, updated_at = ?
-			WHERE user_id = ? AND focus_date < ? AND done_at IS NULL AND deleted_at IS NULL`,
+			WHERE holder_id = ? AND focus_date < ? AND done_at IS NULL AND deleted_at IS NULL`,
 			ts, userID, today); err != nil {
 			return err
 		}
 		for id := range chosen {
-			if _, err := tx.ExecContext(ctx, `UPDATE task SET focus_date = ? WHERE id = ? AND user_id = ?`,
+			if _, err := tx.ExecContext(ctx, `UPDATE task SET focus_date = ? WHERE id = ? AND holder_id = ?`,
 				today, id, userID); err != nil {
 				return err
 			}
@@ -125,7 +125,7 @@ func (s *Store) AnswerCarryOver(ctx context.Context, userID, from, today string,
 func offeredSizes(ctx context.Context, tx *sql.Tx, userID, day string) (map[string]int, error) {
 	rows, err := tx.QueryContext(ctx, `
 		SELECT id, COALESCE(points, 0) FROM task
-		WHERE user_id = ? AND focus_date = ? AND done_at IS NULL AND deleted_at IS NULL`, userID, day)
+		WHERE holder_id = ? AND focus_date = ? AND done_at IS NULL AND deleted_at IS NULL`, userID, day)
 	if err != nil {
 		return nil, err
 	}

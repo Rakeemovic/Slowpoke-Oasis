@@ -54,11 +54,17 @@ type taskResponse struct {
 	NextSubtask *nextSubtaskResponse `json:"next_subtask,omitempty"`
 	FocusDate   string               `json:"focus_date,omitempty"`
 	// RoutineID and RoutineOn mark a routine's quest and its day (rule Q24).
-	RoutineID string  `json:"routine_id,omitempty"`
-	RoutineOn string  `json:"routine_on,omitempty"`
-	DoneAt    *string `json:"done_at"`
-	CreatedAt string  `json:"created_at"`
-	UpdatedAt string  `json:"updated_at"`
+	RoutineID string `json:"routine_id,omitempty"`
+	RoutineOn string `json:"routine_on,omitempty"`
+	// HouseholdID, CreatedBy and AssigneeID describe a household quest
+	// (rules H1, H2); ReportedAt is set once its holder reported it done.
+	HouseholdID string  `json:"household_id,omitempty"`
+	CreatedBy   string  `json:"created_by,omitempty"`
+	AssigneeID  *string `json:"assignee_id"`
+	ReportedAt  *string `json:"reported_at"`
+	DoneAt      *string `json:"done_at"`
+	CreatedAt   string  `json:"created_at"`
+	UpdatedAt   string  `json:"updated_at"`
 }
 
 // nextSubtaskResponse names the subtask Today offers to check off next.
@@ -84,6 +90,10 @@ func newTaskResponse(t tasks.Task) taskResponse {
 	}
 	if t.FirstStepDoneAt != "" {
 		resp.FirstStepDoneAt = &t.FirstStepDoneAt
+	}
+	if t.HouseholdID != "" {
+		resp.HouseholdID, resp.CreatedBy = t.HouseholdID, t.CreatedBy
+		resp.AssigneeID, resp.ReportedAt = nullIfEmpty(t.AssigneeID), nullIfEmpty(t.ReportedAt)
 	}
 	if t.NextSubtaskID != "" {
 		resp.NextSubtask = &nextSubtaskResponse{ID: t.NextSubtaskID, Title: t.NextSubtaskTitle}

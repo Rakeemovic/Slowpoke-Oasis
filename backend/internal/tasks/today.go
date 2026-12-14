@@ -44,17 +44,31 @@ type taskState struct {
 	// firstStep and firstStepDoneAt are empty when not set (rules Q21, Q22).
 	firstStep       string
 	firstStepDoneAt string
+	// household is the household of a household quest, empty for a personal task.
+	household string
 }
 
-// loadState reads a task of the user that is not deleted.
+// loadState reads a task the user holds that is not deleted (rule H3).
 func loadState(ctx context.Context, tx *sql.Tx, userID, id string) (taskState, error) {
 	var st taskState
 	err := tx.QueryRowContext(ctx, `
 		SELECT COALESCE(category_id, ''), COALESCE(points, 0), COALESCE(focus_date, ''), COALESCE(routine_on, ''),
-		       done_at IS NOT NULL, is_warden, COALESCE(first_step, ''), COALESCE(first_step_done_at, '')
-		FROM task WHERE id = ? AND user_id = ? AND deleted_at IS NULL`, id, userID,
-	).Scan(&st.categoryID, &st.points, &st.focusDate, &st.routineOn, &st.done, &st.warden, &st.firstStep, &st.firstStepDoneAt)
+		       done_at IS NOT NULL, is_warden, COALESCE(first_step, ''), COALESCE(first_step_done_at, ''),
+		       COALESCE(household_id, '')
+		FROM task WHERE id = ? AND holder_id = ? AND deleted_at IS NULL`, id, userID,
+	).Scan(&st.categoryID, &st.points, &st.focusDate, &st.routineOn, &st.done, &st.warden, &st.firstStep, &st.firstStepDoneAt, &st.household)
 	return st, orNotFound(err, ErrTaskNotFound)
+}
+
+// loadPersonal reads like loadState, but refuses a household quest: its
+// holder may put it on Today, but changes it only on the household board
+// (rule H3).
+func loadPersonal(ctx context.Context, tx *sql.Tx, userID, id string) (taskState, error) {
+	st, err := loadState(ctx, tx, userID, id)
+	if err == nil && st.household != "" {
+		return st, ErrHouseholdQuest
+	}
+	return st, err
 }
 
 // checkSizeChange makes sure that an open quick quest on Today only stops
@@ -88,7 +102,7 @@ func checkRoom(ctx context.Context, tx *sql.Tx, userID, except, today string, ad
 	var open int
 	if err := tx.QueryRowContext(ctx, `
 		SELECT COUNT(*) FROM task
-		WHERE user_id = ? AND focus_date = ? AND id <> ?
+		WHERE holder_id = ? AND focus_date = ? AND id <> ?
 		  AND done_at IS NULL AND deleted_at IS NULL AND COALESCE(points, 0) <> ?`,
 		userID, today, except, QuickPoints,
 	).Scan(&open); err != nil {
@@ -126,7 +140,7 @@ func (s *Store) PutOnToday(ctx context.Context, userID, id, today string, now ti
 				return err
 			}
 		}
-		_, err = tx.ExecContext(ctx, `UPDATE task SET focus_date = ?, updated_at = ? WHERE id = ? AND user_id = ?`,
+		_, err = tx.ExecContext(ctx, `UPDATE task SET focus_date = ?, updated_at = ? WHERE id = ? AND holder_id = ?`,
 			today, store.Timestamp(now), id, userID)
 		return err
 	})
@@ -140,7 +154,7 @@ func (s *Store) TakeOffToday(ctx context.Context, userID, id string, now time.Ti
 		if err != nil || st.focusDate == "" {
 			return err
 		}
-		_, err = tx.ExecContext(ctx, `UPDATE task SET focus_date = NULL, updated_at = ? WHERE id = ? AND user_id = ?`,
+		_, err = tx.ExecContext(ctx, `UPDATE task SET focus_date = NULL, updated_at = ? WHERE id = ? AND holder_id = ?`,
 			store.Timestamp(now), id, userID)
 		return err
 	})
@@ -163,7 +177,7 @@ func (s *Store) Today(ctx context.Context, userID, today string, now time.Time) 
 	}
 	list := TodayList{Date: today, Main: []Task{}, Quick: []Task{}}
 	onToday, err := s.queryTasks(ctx, `SELECT `+taskColumns+` FROM task t
-		WHERE t.user_id = ? AND t.focus_date = ? AND t.deleted_at IS NULL
+		WHERE t.holder_id = ? AND t.focus_date = ? AND t.deleted_at IS NULL
 		ORDER BY t.done_at IS NOT NULL, t.created_at, t.id`, userID, today)
 	if err != nil {
 		return TodayList{}, err
@@ -176,7 +190,7 @@ func (s *Store) Today(ctx context.Context, userID, today string, now time.Time) 
 		}
 	}
 	list.Routines, err = s.queryTasks(ctx, `SELECT `+taskColumns+` FROM task t
-		WHERE t.user_id = ? AND t.routine_id IS NOT NULL AND t.deleted_at IS NULL
+		WHERE t.holder_id = ? AND t.routine_id IS NOT NULL AND t.deleted_at IS NULL
 		  AND t.routine_on BETWEEN ? AND ? AND (t.done_at IS NULL OR t.routine_on = ?)
 		ORDER BY t.done_at IS NOT NULL, t.routine_on, t.created_at, t.id`,
 		userID, mondayOf(day).Format(time.DateOnly), today, today)
