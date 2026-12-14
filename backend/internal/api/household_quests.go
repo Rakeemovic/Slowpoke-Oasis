@@ -101,3 +101,35 @@ func (s *Server) deleteHouseholdQuest(w http.ResponseWriter, r *http.Request) {
 	}
 	noContentOrFail(w, s.tasks.DeleteHouseholdQuest(r.Context(), a, r.PathValue("household"), r.PathValue("quest"), s.now()))
 }
+
+// POST /households/{household}/quests/{quest}/take
+// A member pulls a quest from the backlog (rule H2).
+func (s *Server) takeHouseholdQuest(w http.ResponseWriter, r *http.Request) {
+	if a, ok := s.householdActor(w, r); ok {
+		noContentOrFail(w, s.tasks.TakeQuest(r.Context(), a, r.PathValue("household"), r.PathValue("quest"), s.now()))
+	}
+}
+
+// PUT /households/{household}/quests/{quest}/assignee
+// The owner pushes a quest to a member (rule H2).
+func (s *Server) assignHouseholdQuest(w http.ResponseWriter, r *http.Request) {
+	a, ok := s.householdActor(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		UserID string `json:"user_id"`
+	}
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	noContentOrFail(w, s.tasks.AssignQuest(r.Context(), a, r.PathValue("household"), r.PathValue("quest"), req.UserID, s.now()))
+}
+
+// POST /households/{household}/quests/{quest}/give-back
+// The holder rejects or gives back a quest; it returns to the backlog (rule H2).
+func (s *Server) giveBackHouseholdQuest(w http.ResponseWriter, r *http.Request) {
+	if a, ok := s.householdActor(w, r); ok {
+		noContentOrFail(w, s.tasks.GiveBackQuest(r.Context(), a, r.PathValue("household"), r.PathValue("quest"), s.now()))
+	}
+}

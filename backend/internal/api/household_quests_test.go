@@ -3,6 +3,7 @@ package api
 import (
 	"encoding/json"
 	"net/http"
+	"strings"
 	"testing"
 )
 
@@ -77,7 +78,8 @@ func TestHouseholdQuestBoard(t *testing.T) {
 	}
 }
 
-// A member who leaves hands the quests they created over to the placeholder.
+// A member who leaves hands the quests they created over to the placeholder
+// and gives back the open quests they held.
 func TestHouseholdQuestCreatorLeaves(t *testing.T) {
 	h := newTestHandler(t)
 	_, bobToken := register(t, h, "bob")
@@ -87,12 +89,72 @@ func TestHouseholdQuestCreatorLeaves(t *testing.T) {
 	board := household + "/quests"
 	rec := doToken(t, h, http.MethodPost, board, carolToken, map[string]any{"title": "Water the plants"})
 	questID := decodeID(t, rec.Body.Bytes())
+	rec = doToken(t, h, http.MethodPost, board, bobToken, map[string]any{"title": "Fix the shelf"})
+	heldID := decodeID(t, rec.Body.Bytes())
+	rec = doToken(t, h, http.MethodPost, board+"/"+heldID+"/take", carolToken, nil)
+	expectStatus(t, "carol pulls", rec.Code, http.StatusNoContent)
 
 	rec = doToken(t, h, http.MethodDelete, household+"/members/"+carolID, carolToken, nil)
 	expectStatus(t, "carol leaves", rec.Code, http.StatusNoContent)
 
-	quests := householdQuests(t, h, board, bobToken)
-	if len(quests) != 1 || quests[0].ID != questID || quests[0].CreatedBy != "former-member" {
-		t.Fatalf("board after carol left: %+v, want her quest by former-member", quests)
+	for _, q := range householdQuests(t, h, board, bobToken) {
+		switch {
+		case q.ID == questID && q.CreatedBy != "former-member":
+			t.Errorf("carol's quest after she left: created by %s, want former-member", q.CreatedBy)
+		case q.ID == heldID && q.AssigneeID != nil:
+			t.Errorf("quest carol held after she left: %+v, want it in the backlog", q)
+		}
+	}
+}
+
+// H2, H3: members pull quests, the owner pushes them, the holder gives them
+// back; a held quest is part of the holder's personal backlog and Today.
+func TestHouseholdQuestHolders(t *testing.T) {
+	h := newTestHandler(t)
+	bobID, bobToken := register(t, h, "bob")
+	carolID, carolToken := register(t, h, "carol")
+	daveID, _ := register(t, h, "dave")
+	lists, _ := householdWithCarol(t, h, bobToken)
+	board := lists[:len(lists)-len("/shopping-lists")] + "/quests"
+	rec := doToken(t, h, http.MethodPost, board, bobToken, map[string]any{"title": "Take out the trash", "points": 2})
+	questID := decodeID(t, rec.Body.Bytes())
+	quest := board + "/" + questID
+
+	rec = doToken(t, h, http.MethodPost, quest+"/take", carolToken, nil)
+	expectStatus(t, "carol pulls", rec.Code, http.StatusNoContent)
+	rec = doToken(t, h, http.MethodPost, quest+"/take", bobToken, nil)
+	expectStatus(t, "bob pulls a held quest", rec.Code, http.StatusConflict)
+
+	// The held quest is carol's to put on Today, and it counts there.
+	rec = doToken(t, h, http.MethodGet, "/me/tasks/"+questID, carolToken, nil)
+	expectStatus(t, "carol reads her held quest", rec.Code, http.StatusOK)
+	rec = doToken(t, h, http.MethodPut, "/me/today/"+questID+"?date=2026-12-14", carolToken, nil)
+	expectStatus(t, "carol puts it on Today", rec.Code, http.StatusNoContent)
+	rec = doToken(t, h, http.MethodPatch, "/me/tasks/"+questID+"?date=2026-12-14", carolToken, map[string]any{"title": "x"})
+	expectStatus(t, "carol edits through the personal path", rec.Code, http.StatusConflict)
+	rec = doToken(t, h, http.MethodDelete, "/me/tasks/"+questID, carolToken, nil)
+	expectStatus(t, "carol deletes through the personal path", rec.Code, http.StatusNotFound)
+
+	rec = doToken(t, h, http.MethodPut, quest+"/assignee", carolToken, map[string]any{"user_id": carolID})
+	expectStatus(t, "member pushes", rec.Code, http.StatusForbidden)
+	rec = doToken(t, h, http.MethodPut, quest+"/assignee", bobToken, map[string]any{"user_id": daveID})
+	expectStatus(t, "owner pushes to an outsider", rec.Code, http.StatusNotFound)
+	rec = doToken(t, h, http.MethodPut, quest+"/assignee", bobToken, map[string]any{"user_id": bobID})
+	expectStatus(t, "owner takes it over", rec.Code, http.StatusNoContent)
+
+	// Carol lost it, also from her Today.
+	rec = doToken(t, h, http.MethodGet, "/me/tasks/"+questID, carolToken, nil)
+	expectStatus(t, "carol after the push", rec.Code, http.StatusNotFound)
+	rec = doToken(t, h, http.MethodGet, "/me/today?date=2026-12-14", carolToken, nil)
+	if body := rec.Body.String(); strings.Contains(body, questID) {
+		t.Errorf("carol's Today still holds the quest: %s", body)
+	}
+
+	rec = doToken(t, h, http.MethodPost, quest+"/give-back", carolToken, nil)
+	expectStatus(t, "carol gives back bob's quest", rec.Code, http.StatusForbidden)
+	rec = doToken(t, h, http.MethodPost, quest+"/give-back", bobToken, nil)
+	expectStatus(t, "bob rejects", rec.Code, http.StatusNoContent)
+	if q := householdQuests(t, h, board, bobToken); len(q) != 1 || q[0].AssigneeID != nil {
+		t.Errorf("board after give-back: %+v, want the quest in the backlog", q)
 	}
 }
