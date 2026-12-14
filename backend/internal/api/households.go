@@ -21,6 +21,8 @@ type memberResponse struct {
 	UserID   string `json:"user_id"`
 	Username string `json:"username"`
 	Role     string `json:"role"`
+	// CanConfirm says whether the member may confirm household quests (rule H6).
+	CanConfirm bool `json:"can_confirm"`
 }
 
 // requireHouseholdMember checks that the logged-in user belongs to the household
@@ -91,7 +93,7 @@ func (s *Server) listHouseholdMembers(w http.ResponseWriter, r *http.Request) {
 	}
 	out := make([]memberResponse, 0, len(members))
 	for _, m := range members {
-		out = append(out, memberResponse{UserID: m.UserID, Username: m.Username, Role: m.Role})
+		out = append(out, memberResponse{UserID: m.UserID, Username: m.Username, Role: m.Role, CanConfirm: m.CanConfirm})
 	}
 	writeJSON(w, http.StatusOK, out)
 }

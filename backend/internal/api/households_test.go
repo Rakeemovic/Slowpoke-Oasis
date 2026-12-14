@@ -169,8 +169,8 @@ func TestMembersSeeOnlyUsernameRoleAndIDOfEachOther(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []map[string]any{
-		{"user_id": bobID, "username": "bob", "role": "owner"},
-		{"user_id": carolID, "username": "carol", "role": "member"},
+		{"user_id": bobID, "username": "bob", "role": "owner", "can_confirm": true},
+		{"user_id": carolID, "username": "carol", "role": "member", "can_confirm": true},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("members = %v, want %v", got, want)

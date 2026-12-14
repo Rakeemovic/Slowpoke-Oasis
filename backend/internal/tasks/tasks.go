@@ -23,6 +23,7 @@ var (
 	ErrNotDone        = errors.New("this task is not done")
 	ErrInvalidStep    = errors.New("first_step must have between 1 and 200 characters, or be empty to remove it")
 	ErrNoFirstStep    = errors.New("this task has no first step to check off")
+	ErrHouseholdQuest = errors.New("household quests are changed on the household board")
 )
 
 // maxNoteRunes limits a task's note (rule Q2).
@@ -71,6 +72,13 @@ type Task struct {
 	// (rule Q24); both are empty for other tasks.
 	RoutineID string
 	RoutineOn string
+	// HouseholdID is set for a household quest (rule H1); CreatedBy is its
+	// creator, AssigneeID its holder (empty in the backlog) and ReportedAt
+	// when the holder reported it done (rule H5).
+	HouseholdID string
+	CreatedBy   string
+	AssigneeID  string
+	ReportedAt  string
 	// DoneAt is when the task was completed, empty while it is open.
 	DoneAt    string
 	CreatedAt string
@@ -86,14 +94,17 @@ type DeletedTask struct {
 // NewTask is the input for creating a task. Only UserID and Title are
 // required, so a task can be captured quickly (rule Q2).
 type NewTask struct {
-	UserID     string
-	Title      string
-	Note       string
-	Points     int
-	CategoryID string
-	DueOn      string
-	IsCourage  bool
-	IsWarden   bool
+	UserID string
+	// HouseholdID makes the task a household quest created by UserID; it
+	// has no category (rule H1).
+	HouseholdID string
+	Title       string
+	Note        string
+	Points      int
+	CategoryID  string
+	DueOn       string
+	IsCourage   bool
+	IsWarden    bool
 }
 
 // TaskPatch changes a task. Nil fields stay unchanged; an empty string or 0
@@ -126,8 +137,11 @@ const (
 
 // ListFilter selects a user's tasks.
 type ListFilter struct {
-	UserID string
-	Status Status
+	// UserID lists the tasks the user holds (rule H3); HouseholdID, if set,
+	// lists the household's quests instead.
+	UserID      string
+	HouseholdID string
+	Status      Status
 	// Limit and Offset page through the result. A limit of 0 returns everything.
 	Limit  int
 	Offset int
@@ -179,11 +193,12 @@ const taskColumns = `t.id, t.title, COALESCE(t.note, ''), COALESCE(t.points, 0),
 	COALESCE((SELECT s.id FROM subtask s WHERE s.task_id = t.id AND s.done_at IS NULL ORDER BY s.position LIMIT 1), ''),
 	COALESCE((SELECT s.title FROM subtask s WHERE s.task_id = t.id AND s.done_at IS NULL ORDER BY s.position LIMIT 1), ''),
 	COALESCE(t.focus_date, ''), COALESCE(t.routine_id, ''), COALESCE(t.routine_on, ''),
+	COALESCE(t.household_id, ''), t.user_id, COALESCE(t.assignee_id, ''), COALESCE(t.reported_at, ''),
 	COALESCE(t.done_at, ''), t.created_at, t.updated_at`
 
 func (t *Task) scanTargets() []any {
 	return []any{&t.ID, &t.Title, &t.Note, &t.Points, &t.CategoryID, &t.DueOn,
-		&t.IsCourage, &t.IsWarden, &t.FirstStep, &t.FirstStepDoneAt, &t.SubtaskCount, &t.SubtasksDone, &t.NextSubtaskID, &t.NextSubtaskTitle, &t.FocusDate, &t.RoutineID, &t.RoutineOn, &t.DoneAt, &t.CreatedAt, &t.UpdatedAt}
+		&t.IsCourage, &t.IsWarden, &t.FirstStep, &t.FirstStepDoneAt, &t.SubtaskCount, &t.SubtasksDone, &t.NextSubtaskID, &t.NextSubtaskTitle, &t.FocusDate, &t.RoutineID, &t.RoutineOn, &t.HouseholdID, &t.CreatedBy, &t.AssigneeID, &t.ReportedAt, &t.DoneAt, &t.CreatedAt, &t.UpdatedAt}
 }
 
 // CreateTask adds a task for a user and returns its ID. A chosen category
@@ -202,6 +217,9 @@ func (s *Store) CreateTask(ctx context.Context, in NewTask, now time.Time) (stri
 	if err := checkDueOn(in.DueOn); err != nil {
 		return "", err
 	}
+	if in.CategoryID != "" && in.HouseholdID != "" {
+		return "", ErrHouseholdCategory
+	}
 	if in.CategoryID != "" {
 		if err := s.ensureCategory(ctx, s.db, in.UserID, in.CategoryID, true); err != nil {
 			return "", err
@@ -209,9 +227,9 @@ func (s *Store) CreateTask(ctx context.Context, in NewTask, now time.Time) (stri
 	}
 	id, ts := store.NewID(), store.Timestamp(now)
 	_, err = s.db.ExecContext(ctx, `
-		INSERT INTO task (id, user_id, title, note, points, category_id, due_on, is_courage, is_warden, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		id, in.UserID, title, store.NullIfEmpty(in.Note), nullIfZero(in.Points),
+		INSERT INTO task (id, user_id, household_id, title, note, points, category_id, due_on, is_courage, is_warden, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		id, in.UserID, store.NullIfEmpty(in.HouseholdID), title, store.NullIfEmpty(in.Note), nullIfZero(in.Points),
 		store.NullIfEmpty(in.CategoryID), store.NullIfEmpty(in.DueOn), in.IsCourage, in.IsWarden, ts, ts)
 	if err != nil {
 		return "", err
@@ -224,7 +242,7 @@ func (s *Store) CreateTask(ctx context.Context, in NewTask, now time.Time) (stri
 func (s *Store) GetTask(ctx context.Context, userID, id string) (Task, error) {
 	var t Task
 	err := s.db.QueryRowContext(ctx, `SELECT `+taskColumns+` FROM task t
-		WHERE t.id = ? AND t.user_id = ? AND t.deleted_at IS NULL`, id, userID,
+		WHERE t.id = ? AND t.holder_id = ? AND t.deleted_at IS NULL`, id, userID,
 	).Scan(t.scanTargets()...)
 	return t, orNotFound(err, ErrTaskNotFound)
 }
@@ -234,8 +252,12 @@ func (s *Store) GetTask(ctx context.Context, userID, id string) (Task, error) {
 // routines are left out; Today lists them (rule Q26).
 func (s *Store) ListTasks(ctx context.Context, f ListFilter) ([]Task, error) {
 	query := `SELECT ` + taskColumns + ` FROM task t
-		WHERE t.user_id = ? AND t.deleted_at IS NULL AND t.routine_id IS NULL`
+		WHERE t.holder_id = ? AND t.deleted_at IS NULL AND t.routine_id IS NULL`
 	args := []any{f.UserID}
+	if f.HouseholdID != "" {
+		query = `SELECT ` + taskColumns + ` FROM task t WHERE t.household_id = ? AND t.deleted_at IS NULL`
+		args = []any{f.HouseholdID}
+	}
 	switch f.Status {
 	case StatusAll:
 	case StatusOpen:
@@ -272,7 +294,7 @@ func (s *Store) UpdateTask(ctx context.Context, userID, id string, p TaskPatch, 
 		return err
 	}
 	return s.inTx(ctx, func(tx *sql.Tx) error {
-		current, err := loadState(ctx, tx, userID, id)
+		current, err := loadPersonal(ctx, tx, userID, id)
 		if err != nil {
 			return err
 		}
@@ -296,7 +318,7 @@ func (s *Store) UpdateTask(ctx context.Context, userID, id string, p TaskPatch, 
 		}
 		sets, args = append(sets, "updated_at = ?"), append(args, store.Timestamp(now))
 		_, err = tx.ExecContext(ctx,
-			`UPDATE task SET `+strings.Join(sets, ", ")+` WHERE id = ? AND user_id = ?`,
+			`UPDATE task SET `+strings.Join(sets, ", ")+` WHERE id = ? AND holder_id = ?`,
 			append(args, id, userID)...)
 		return err
 	})
@@ -380,55 +402,77 @@ func (st taskState) firstStepChanges(p TaskPatch, ts string) ([]string, []any, e
 	return sets, args, nil
 }
 
+// Completion is what checking off a task did.
+type Completion struct {
+	rewards.Paid
+	// AwaitingConfirmation is true when a household quest was reported done
+	// and waits for another member to confirm it (rule H5).
+	AwaitingConfirmation bool
+}
+
 // CompleteTask marks an open task of the user as done (rule Q6). A task on
 // Today stays there, shown as done, and frees its place (rule Q13).
 // It returns the coins the task paid now and a level they reached (rules
-// G2, G4, G6).
-func (s *Store) CompleteTask(ctx context.Context, userID, id string, now time.Time) (rewards.Paid, error) {
-	return s.changeStatus(ctx, userID, id, true, "", now)
-}
-
-// ReopenTask makes a done task of the user open again (rule Q6). today is the
-// app's current date: a main quest on Today must fit into the limit again
-// (rule Q13).
-func (s *Store) ReopenTask(ctx context.Context, userID, id, today string, now time.Time) error {
-	if !store.ValidDate(today) {
-		return ErrInvalidToday
-	}
-	_, err := s.changeStatus(ctx, userID, id, false, today, now)
-	return err
-}
-
-// changeStatus moves a task between open and done and returns what a
-// completion paid. Asking for the state it already has is a conflict.
-func (s *Store) changeStatus(ctx context.Context, userID, id string, done bool, today string, now time.Time) (paid rewards.Paid, err error) {
-	err = s.inTx(ctx, func(tx *sql.Tx) error {
+// G2, G4, G6). A household quest the user holds is reported done instead
+// (rule H5).
+func (s *Store) CompleteTask(ctx context.Context, userID, id string, now time.Time) (Completion, error) {
+	var c Completion
+	err := s.inTx(ctx, func(tx *sql.Tx) error {
 		current, err := loadState(ctx, tx, userID, id)
 		if err != nil {
 			return err
 		}
-		if done && current.done {
-			return ErrAlreadyDone
-		}
-		if !done && !current.done {
-			return ErrNotDone
-		}
-		if err := setTaskDone(ctx, tx, userID, id, current, done, today, store.Timestamp(now)); err != nil || !done {
+		if current.household != "" {
+			c, err = reportQuest(ctx, tx, userID, id, current, now)
 			return err
 		}
-		coins, err := rewardTaskDone(ctx, tx, userID, id, current, now)
-		if err != nil {
-			return err
-		}
-		bonus, err := rewardStreak(ctx, tx, userID, current.routineOn, now)
-		if err != nil {
-			return err
-		}
-		paid, err = rewards.Settle(ctx, tx, userID, coins+bonus)
-		paid.StreakBonus = bonus
+		c.Paid, err = payTask(ctx, tx, userID, id, current, now)
 		return err
 	})
+	return c, err
+}
+
+// payTask marks an open personal task done and pays for it.
+func payTask(ctx context.Context, tx *sql.Tx, userID, id string, current taskState, now time.Time) (rewards.Paid, error) {
+	if current.done {
+		return rewards.Paid{}, ErrAlreadyDone
+	}
+	if err := setTaskDone(ctx, tx, userID, id, current, true, "", store.Timestamp(now)); err != nil {
+		return rewards.Paid{}, err
+	}
+	coins, err := rewardTaskDone(ctx, tx, userID, id, current, now)
+	if err != nil {
+		return rewards.Paid{}, err
+	}
+	bonus, err := rewardStreak(ctx, tx, userID, current.routineOn, now)
+	if err != nil {
+		return rewards.Paid{}, err
+	}
+	paid, err := rewards.Settle(ctx, tx, userID, coins+bonus)
+	paid.StreakBonus = bonus
 	return paid, err
+}
+
+// ReopenTask makes a done task of the user open again (rule Q6). today is the
+// app's current date: a main quest on Today must fit into the limit again
+// (rule Q13). For a household quest it withdraws the report (rule H5).
+func (s *Store) ReopenTask(ctx context.Context, userID, id, today string, now time.Time) error {
+	if !store.ValidDate(today) {
+		return ErrInvalidToday
+	}
+	return s.inTx(ctx, func(tx *sql.Tx) error {
+		current, err := loadState(ctx, tx, userID, id)
+		if err != nil {
+			return err
+		}
+		if current.household != "" {
+			return withdrawReport(ctx, tx, id, current, now)
+		}
+		if !current.done {
+			return ErrNotDone
+		}
+		return setTaskDone(ctx, tx, userID, id, current, false, today, store.Timestamp(now))
+	})
 }
 
 // setTaskDone stores the new state of a task whose current state is known to
@@ -444,7 +488,7 @@ func setTaskDone(ctx context.Context, tx *sql.Tx, userID, id string, current tas
 		doneAt = ts
 	}
 	_, err := tx.ExecContext(ctx,
-		`UPDATE task SET done_at = ?, updated_at = ? WHERE id = ? AND user_id = ?`, doneAt, ts, id, userID)
+		`UPDATE task SET done_at = ?, updated_at = ? WHERE id = ? AND holder_id = ?`, doneAt, ts, id, userID)
 	return err
 }
 
@@ -455,7 +499,7 @@ func (s *Store) DeleteTask(ctx context.Context, userID, id string, now time.Time
 	ts := store.Timestamp(now)
 	res, err := s.db.ExecContext(ctx,
 		`UPDATE task SET deleted_at = ?, focus_date = NULL, updated_at = ?
-		 WHERE id = ? AND user_id = ? AND deleted_at IS NULL`,
+		 WHERE id = ? AND user_id = ? AND household_id IS NULL AND deleted_at IS NULL`,
 		ts, ts, id, userID)
 	if err != nil {
 		return err
@@ -468,7 +512,7 @@ func (s *Store) DeleteTask(ctx context.Context, userID, id string, now time.Time
 func (s *Store) ListDeletedTasks(ctx context.Context, userID string, now time.Time, limit, offset int) ([]DeletedTask, error) {
 	pc, pargs := store.PageClause(limit, offset)
 	rows, err := s.db.QueryContext(ctx, `SELECT `+taskColumns+`, t.deleted_at FROM task t
-		WHERE t.user_id = ? AND t.deleted_at IS NOT NULL AND t.deleted_at >= ?
+		WHERE t.user_id = ? AND t.household_id IS NULL AND t.deleted_at IS NOT NULL AND t.deleted_at >= ?
 		ORDER BY t.deleted_at DESC, t.id`+pc,
 		append([]any{userID, store.RetentionCutoff(now)}, pargs...)...)
 	if err != nil {
@@ -492,7 +536,7 @@ func (s *Store) ListDeletedTasks(ctx context.Context, userID string, now time.Ti
 func (s *Store) RestoreTask(ctx context.Context, userID, id string, now time.Time) error {
 	res, err := s.db.ExecContext(ctx, `
 		UPDATE task SET deleted_at = NULL, updated_at = ?
-		WHERE id = ? AND user_id = ? AND deleted_at IS NOT NULL AND deleted_at >= ?`,
+		WHERE id = ? AND user_id = ? AND household_id IS NULL AND deleted_at IS NOT NULL AND deleted_at >= ?`,
 		store.Timestamp(now), id, userID, store.RetentionCutoff(now))
 	if err != nil {
 		return err

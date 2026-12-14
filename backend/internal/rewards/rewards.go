@@ -24,7 +24,32 @@ const (
 	ReasonStreakBonus = "streak_bonus"
 	// ReasonWeeklyRest is paid when the weekly rest is completed (rule Q32).
 	ReasonWeeklyRest = "weekly_rest"
+	// ReasonHouseholdQuest is paid to the holder of a confirmed household
+	// quest. These coins are spendable but count for no XP and no attribute
+	// until households have task categories (rule H7, issue #197).
+	ReasonHouseholdQuest = "household_quest"
+	// ReasonHouseholdShare is the household's share of a confirmed quest,
+	// booked on the household in tenths of a coin (rule H7).
+	ReasonHouseholdShare = "household_share"
 )
+
+// HouseholdShareTenths is the household's share of coins a member earned
+// on its board: 20 % (decided in #71), in tenths of a coin so that it stays
+// exact (rule H7).
+func HouseholdShareTenths(coins int) int {
+	return coins * 2
+}
+
+// CreditHousehold books the household's share of a task in tx, once per
+// task (rule H7).
+func CreditHousehold(ctx context.Context, tx *sql.Tx, householdID, taskID string, tenths int, now time.Time) error {
+	_, err := tx.ExecContext(ctx, `
+		INSERT INTO coin_entry (id, household_id, amount, reason, task_id, created_at)
+		VALUES (?, ?, ?, ?, ?, ?)
+		ON CONFLICT DO NOTHING`,
+		store.NewID(), householdID, tenths, ReasonHouseholdShare, taskID, store.Timestamp(now))
+	return err
+}
 
 // WardenBonus is what a warden pays once all its subtasks are done: the
 // next step of the Fibonacci scale after XXL (decided 2026-12-10, rule G2).
@@ -120,8 +145,9 @@ type queryer interface {
 // totals sums a user's entries: the balance and the XP.
 func totals(ctx context.Context, q queryer, userID string) (balance, xp int, err error) {
 	err = q.QueryRowContext(ctx, `
-		SELECT COALESCE(SUM(amount), 0), COALESCE(SUM(CASE WHEN amount > 0 THEN amount END), 0)
-		FROM coin_entry WHERE user_id = ?`, userID).Scan(&balance, &xp)
+		SELECT COALESCE(SUM(amount), 0),
+		       COALESCE(SUM(CASE WHEN amount > 0 AND reason <> ? THEN amount END), 0)
+		FROM coin_entry WHERE user_id = ?`, ReasonHouseholdQuest, userID).Scan(&balance, &xp)
 	return balance, xp, err
 }
 
@@ -162,7 +188,7 @@ func (s *Store) attributePoints(ctx context.Context, userID string) (map[string]
 	}
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT COALESCE(attribute, ''), is_courage, SUM(amount) FROM coin_entry
-		WHERE user_id = ? AND amount > 0 GROUP BY 1, 2`, userID)
+		WHERE user_id = ? AND amount > 0 AND reason <> ? GROUP BY 1, 2`, userID, ReasonHouseholdQuest)
 	if err != nil {
 		return nil, err
 	}

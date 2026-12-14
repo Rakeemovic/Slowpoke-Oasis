@@ -68,7 +68,7 @@ func (st taskState) checkSubtaskPoints(points int) error {
 // ErrTaskIsDone if it is done: the subtasks of a done task stay as they are
 // (rule Q20).
 func loadOpenTask(ctx context.Context, tx *sql.Tx, userID, taskID string) (taskState, error) {
-	st, err := loadState(ctx, tx, userID, taskID)
+	st, err := loadPersonal(ctx, tx, userID, taskID)
 	if err != nil {
 		return st, err
 	}
@@ -289,7 +289,7 @@ func (s *Store) ReopenSubtask(ctx context.Context, userID, taskID, id, today str
 		return ErrInvalidToday
 	}
 	return s.inTx(ctx, func(tx *sql.Tx) error {
-		st, err := loadState(ctx, tx, userID, taskID)
+		st, err := loadPersonal(ctx, tx, userID, taskID)
 		if err != nil {
 			return err
 		}
