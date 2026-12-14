@@ -3,6 +3,7 @@ package tasks
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"testing"
 	"time"
 
@@ -103,5 +104,59 @@ func TestHouseholdQuestCoins(t *testing.T) {
 	var tenths int
 	if err := db.QueryRow(`SELECT SUM(amount) FROM coin_entry WHERE household_id = 'h1'`).Scan(&tenths); err != nil || tenths != 10 {
 		t.Errorf("household share: %d tenths, %v; want 10 (1 coin)", tenths, err)
+	}
+}
+
+// H5: a reported quest frees its place on Today and is not carried over;
+// taking the report back needs the place again. It cannot be deleted.
+func TestReportedQuestFreesTodayPlace(t *testing.T) {
+	db, s := setup(t)
+	householdOf(t, db)
+	ctx := context.Background()
+	quest, err := s.CreateTask(ctx, NewTask{UserID: "u1", HouseholdID: "h1", Title: "Mop", Points: 3}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.TakeQuest(ctx, Actor{UserID: "u2"}, "h1", quest, now); err != nil {
+		t.Fatal(err)
+	}
+	onToday := func(id string) error { return s.PutOnToday(ctx, "u2", id, today, now) }
+	if err := onToday(quest); err != nil {
+		t.Fatal(err)
+	}
+	personal := func(title string) string {
+		id, err := s.CreateTask(ctx, NewTask{UserID: "u2", Title: title, Points: 3}, now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	for _, title := range []string{"Write", "Read"} {
+		if err := onToday(personal(title)); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if _, err := s.CompleteTask(ctx, "u2", quest, now); err != nil {
+		t.Fatal(err)
+	}
+	if err := onToday(personal("Run")); err != nil {
+		t.Errorf("fourth door after the report: %v, want room", err)
+	}
+	if err := s.ReopenTask(ctx, "u2", quest, today, now); !errors.Is(err, ErrTodayFull) {
+		t.Errorf("withdraw with a full Today: %v, want ErrTodayFull", err)
+	}
+	if err := s.DeleteHouseholdQuest(ctx, Actor{UserID: "u1", IsOwner: true}, "h1", quest, now); !errors.Is(err, ErrQuestReported) {
+		t.Errorf("delete while reported: %v, want ErrQuestReported", err)
+	}
+
+	offer, err := s.CarryOverFor(ctx, "u2", "2026-12-06")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, task := range offer.Tasks {
+		if task.ID == quest {
+			t.Errorf("carry-over offers the reported quest")
+		}
 	}
 }

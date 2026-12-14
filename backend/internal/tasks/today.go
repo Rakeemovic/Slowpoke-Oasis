@@ -100,12 +100,13 @@ func checkRoomFor(ctx context.Context, tx *sql.Tx, userID, today string, adding 
 
 // checkRoom fails with ErrTodayFull if adding more main quests to the open
 // ones on Today, apart from the task except, would pass the limit (rule Q13).
+// A reported household quest frees its place like a done one (rule H5).
 func checkRoom(ctx context.Context, tx *sql.Tx, userID, except, today string, adding int) error {
 	var open int
 	if err := tx.QueryRowContext(ctx, `
 		SELECT COUNT(*) FROM task
 		WHERE holder_id = ? AND focus_date = ? AND id <> ?
-		  AND done_at IS NULL AND deleted_at IS NULL AND COALESCE(points, 0) <> ?`,
+		  AND done_at IS NULL AND reported_at IS NULL AND deleted_at IS NULL AND COALESCE(points, 0) <> ?`,
 		userID, today, except, QuickPoints,
 	).Scan(&open); err != nil {
 		return err

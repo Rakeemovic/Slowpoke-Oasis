@@ -107,6 +107,9 @@ func (s *Store) DeleteHouseholdQuest(ctx context.Context, a Actor, householdID, 
 		if !a.mayChange(q.createdBy) {
 			return ErrNotQuestCreator
 		}
+		if q.reported {
+			return ErrQuestReported
+		}
 		ts := store.Timestamp(now)
 		_, err = tx.ExecContext(ctx,
 			`UPDATE task SET deleted_at = ?, focus_date = NULL, updated_at = ? WHERE id = ?`, ts, ts, id)
