@@ -91,6 +91,12 @@ The whole state is one database. The server copies it to `/data/backups` once a 
 docker compose exec slowpoke /server backup
 ```
 
+The image has no shell, so commands like `docker compose exec slowpoke ls` do not work; only `/server` runs inside it. To list the backups, look into the volume with a helper container (the volume name is explained under Restore):
+
+```sh
+docker run --rm -v slowpoke-oasis_slowpoke-data:/data alpine ls -l /data/backups
+```
+
 ### Keep a copy elsewhere
 
 The backups sit on the same disk as the database, so they do not help if the machine is lost. Fetch them regularly to another computer. They contain everything, so store them somewhere only you can read.
